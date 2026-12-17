@@ -5,7 +5,10 @@ import { isProduction } from "@/lib/env";
 export type Mail = { to: string; subject: string; text: string };
 
 let transporter: Transporter | undefined;
+/** 手元のテスト用の受信サーバー（Supabase 付属の Mailpit）。本番では設定されていても使わない */
+const localSmtpPort = () => (isProduction() ? 0 : Number(process.env.LOCAL_SMTP_PORT ?? 0));
 function getTransporter() {
+  if (localSmtpPort()) return (transporter ??= nodemailer.createTransport({ host: "127.0.0.1", port: localSmtpPort(), ignoreTLS: true }));
   const user = process.env.GMAIL_USER;
   const pass = process.env.GMAIL_APP_PASSWORD;
   if (!user || !pass) return null;
@@ -24,7 +27,7 @@ export async function sendMail(mail: Mail): Promise<"sent" | "skipped"> {
   const t = getTransporter();
   if (!t) throw new Error("GMAIL_USER / GMAIL_APP_PASSWORD が設定されていません");
   await t.sendMail({
-    from: { name: "ロヒンギャプロジェクト会計局", address: process.env.GMAIL_USER! },
+    from: { name: "ロヒンギャプロジェクト会計局", address: process.env.GMAIL_USER || "kaikei@localhost.test" },
     to: mail.to,
     subject: (isProduction() ? "" : "[開発環境] ") + mail.subject,
     text: mail.text,

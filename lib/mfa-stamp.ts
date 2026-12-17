@@ -8,7 +8,8 @@ export const MFA_IDLE_MS = 30 * 60 * 1000;
 export const mfaCookieOptions = {
   httpOnly: true,
   sameSite: "lax",
-  secure: process.env.NODE_ENV === "production",
+  // Safari は http://localhost で Secure の Cookie を受け取らない。手元で動かすときだけ外す（未設定なら付ける側に倒す）
+  secure: process.env.NODE_ENV === "production" && !/^http:\/\/localhost(:|\/|$)/.test(process.env.APP_BASE_URL ?? ""),
   path: "/",
   maxAge: MFA_IDLE_MS / 1000,
 } as const;
