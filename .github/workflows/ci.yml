@@ -1,0 +1,38 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      # 本番・dev のデータは使わず、実行環境の中に立てた Supabase でテストする
+      - run: npx supabase start
+      - name: テスト用の環境変数
+        run: |
+          eval "$(npx supabase status -o env)"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
+            echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$PUBLISHABLE_KEY"
+            echo "SUPABASE_SECRET_KEY=$SECRET_KEY"
+            echo "BANK_ENCRYPTION_KEYS={\"1\":\"$(openssl rand -base64 32)\"}"
+            echo "BANK_ENCRYPTION_ACTIVE_VERSION=1"
+            echo "APP_ENV=development"
+            echo "APP_BASE_URL=http://localhost:3100"
+          } > .env.local
+      - run: npm run test:db
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e

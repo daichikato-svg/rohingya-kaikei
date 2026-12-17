@@ -1,0 +1,23 @@
+name: 本番DBの週次バックアップ
+on:
+  schedule:
+    - cron: "0 18 * * 6" # 日本時間の日曜 3:00
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: scripts/backup-db.sh "kaikei-$(date -u +%Y%m%d).dump.enc"
+        env:
+          DB_URL: ${{ secrets.SUPABASE_DB_URL_PROD }}
+          PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: kaikei-db-backup
+          path: "*.dump.enc"
+          retention-days: 90
+          if-no-files-found: error
