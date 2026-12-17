@@ -17,8 +17,10 @@ for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => next.kill(s
 
 createServer(async (req, res) => {
   const who = new URL(req.url, "http://localhost").pathname.slice(1);
+  const mine = (req.headers.cookie ?? "").split(";").map((c) => c.trim().split("=")[0]).filter((n) => /^(sb-|kaikei_)/.test(n));
+  if (who === "logout") return res.writeHead(303, { location: `${app}/login`, "set-cookie": mine.map((n) => `${n}=; Path=/; Max-Age=0`) }).end();
   if (!Object.hasOwn(people, who)) {
-    const links = Object.entries(people).map(([id, label]) => `<p><a href="/${id}">${label}</a></p>`).join("");
+    const links = Object.entries(people).map(([id, label]) => `<p><a href="/${id}">${label}</a></p>`).join("") + `<p><a href="/logout">ログイン画面を見る（ログアウトした状態）</a></p>`;
     return res.writeHead(200, { "content-type": "text/html; charset=utf-8" }).end(`<meta name="viewport" content="width=device-width"><title>会員を選ぶ</title><body style="font:18px sans-serif;padding:2rem"><h1>どの会員で入りますか？</h1>${links}`);
   }
   const jar = [];
@@ -26,6 +28,6 @@ createServer(async (req, res) => {
   const { error } = await supabase.auth.signInWithPassword({ email: `test-${who}@keio.jp`, password: "local-test-only" });
   if (error) return res.writeHead(500, { "content-type": "text/plain; charset=utf-8" }).end(`入れませんでした：${error.message}\nnpx supabase start と npx supabase db reset を試してください`);
   // 前に入っていた会員の Cookie を消してから入れ直す（Cookie はポートが違っても共有される）
-  const old = (req.headers.cookie ?? "").split(";").map((c) => c.trim().split("=")[0]).filter((n) => /^(sb-|kaikei_)/.test(n) && !jar.some((c) => c.name === n));
+  const old = mine.filter((n) => !jar.some((c) => c.name === n));
   res.writeHead(303, { location: app, "set-cookie": [...old.map((n) => `${n}=; Path=/; Max-Age=0`), ...jar.map((c) => `${c.name}=${c.value}; Path=/; SameSite=Lax`)] }).end();
 }).listen(3201, "127.0.0.1", () => console.log("\n  会員を選ぶページ: http://localhost:3201\n"));

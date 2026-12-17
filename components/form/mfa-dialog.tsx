@@ -4,8 +4,8 @@ import { useState, useTransition } from "react";
 import { verifyTotp } from "@/app/(auth)/mfa/actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogActions } from "@/components/ui/dialog";
-import { Field, FieldErrors } from "./field";
-import { Input } from "@/components/ui/input";
+import { FieldErrors } from "./field";
+import { OtpField } from "./otp-field";
 import styles from "./action-form.module.css";
 
 /** 30分以上操作がなかったときに、操作の途中で認証コードを確認する */
@@ -30,9 +30,7 @@ export function MfaDialog({ open, onClose, onVerified }: { open: boolean; onClos
         }}
       >
         <FieldErrors value={{ code: error }}>
-          <Field name="code" label="認証コード" required>
-            {(p) => <Input {...p} inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus />}
-          </Field>
+          <OtpField autoFocus />
         </FieldErrors>
         <DialogActions>
           <Button type="button" variant="outline" onClick={onClose}>やめる</Button>

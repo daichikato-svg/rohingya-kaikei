@@ -1,0 +1,11 @@
+@reference "../../globals.css";
+
+.notes {
+  @apply flex list-disc flex-col gap-1.5 pl-5 text-sm leading-relaxed text-muted-foreground;
+}
+.notes strong {
+  @apply font-bold text-foreground;
+}
+.privacy {
+  @apply text-center text-sm text-muted-foreground underline;
+}

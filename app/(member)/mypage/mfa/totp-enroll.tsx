@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { verifyTotp } from "@/app/(auth)/mfa/actions";
 import { ActionForm } from "@/components/form/action-form";
-import { TextField } from "@/components/form/inputs";
+import { OtpField } from "@/components/form/otp-field";
 import { Button } from "@/components/ui/button";
 import { startTotpEnrollment } from "../actions";
 import styles from "./totp-enroll.module.css";
@@ -36,7 +36,7 @@ export function TotpEnroll() {
         <code>{factor.secret}</code>
       </div>
       <ActionForm action={verifyTotp} hidden={{ factorId: factor.factorId }} submitLabel="登録する">
-        <TextField name="code" label="認証アプリに表示された6桁のコード" required inputMode="numeric" autoComplete="one-time-code" maxLength={6} />
+        <OtpField label="認証アプリに表示された6桁のコード" />
       </ActionForm>
     </>
   );

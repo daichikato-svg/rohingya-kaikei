@@ -1,17 +1,37 @@
 @reference "../globals.css";
 
+/* スマホは上に紺色の帯、PC は左右2列 */
 .main {
-  @apply flex flex-1 items-center justify-center p-5;
+  @apply flex flex-1 flex-col md:flex-row;
 }
-.panel {
-  @apply flex w-full max-w-sm flex-col gap-6;
+.hero {
+  @apply flex flex-col items-center gap-4 bg-primary px-6 pt-12 pb-24 text-center text-primary-foreground md:w-1/2 md:items-start md:justify-center md:gap-8 md:p-16 md:text-left;
 }
-.brand {
-  @apply text-center;
+.mark {
+  @apply flex size-16 items-center justify-center rounded-2xl bg-primary-foreground text-primary;
+}
+.mark svg {
+  @apply size-9;
 }
 .org {
-  @apply text-sm font-medium text-muted-foreground;
+  @apply text-sm font-medium opacity-80 md:text-base;
 }
 .name {
-  @apply text-3xl font-bold tracking-wide text-primary;
+  @apply text-3xl font-bold tracking-wide md:text-5xl;
+}
+.features {
+  @apply hidden flex-col gap-4 text-sm md:flex;
+}
+.features li {
+  @apply flex items-center gap-3;
+}
+.features svg {
+  @apply size-5 shrink-0 opacity-80;
+}
+.content {
+  @apply -mt-14 flex flex-1 justify-center px-5 md:mt-0 md:items-center md:p-10;
+  padding-bottom: calc(env(safe-area-inset-bottom) + 2.5rem);
+}
+.panel {
+  @apply flex w-full max-w-sm flex-col gap-5;
 }

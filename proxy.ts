@@ -11,6 +11,7 @@ function contentSecurityPolicy(nonce: string) {
     `script-src 'self' 'nonce-${nonce}' 'strict-dynamic'${dev ? " 'unsafe-eval'" : ""}`,
     "style-src 'self' 'unsafe-inline'", // グラフが要素の style 属性を使う
     `img-src 'self' blob: data: ${supabase}`,
+    "worker-src 'self' blob:", // HEIC の変換（lib/upload-client.ts）
     `connect-src 'self' ${supabase}`,
     "font-src 'self'",
     "object-src 'none'",

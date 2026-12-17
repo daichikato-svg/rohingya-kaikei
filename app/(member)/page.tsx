@@ -15,18 +15,19 @@ export default async function HomePage() {
   const viewer = await requireMember();
   const supabase = await createClient();
   const noticeCols = "id, title, importance, created_at";
-  const [unpaid, important, latest, expenses] = await Promise.all([
+  const [unpaid, important, latest, expenses, returned] = await Promise.all([
     supabase.from("collection_members").select("id, collection_requests!inner(amount_per_person)").eq("user_id", viewer.id).eq("status", "unpaid"),
     supabase.from("notices").select(noticeCols).eq("importance", "important").order("created_at", { ascending: false }).limit(3),
     supabase.from("notices").select(noticeCols).eq("importance", "normal").order("created_at", { ascending: false }).limit(3),
     supabase.from("expense_requests").select("id, used_on, requested_amount, status, categories(name)").eq("applicant_id", viewer.id).neq("status", "withdrawn").order("updated_at", { ascending: false }).limit(3),
+    supabase.from("expense_requests").select("id").eq("applicant_id", viewer.id).eq("status", "returned").is("deleted_at", null),
   ]);
   const dues = must(unpaid);
   const total = dues.reduce((sum, d) => sum + d.collection_requests.amount_per_person, 0);
   const importantRows = must(important);
   const latestRows = must(latest);
   const expenseRows = must(expenses);
-  const returned = expenseRows.filter((e) => e.status === "returned").length;
+  const returnedRows = must(returned);
 
   return (
     <Page title={`${viewer.name} さん`}>
@@ -49,7 +50,11 @@ export default async function HomePage() {
         </Card>
       )}
       <Card title="経費申請の状況" action={<Button asChild size="sm"><Link href="/expenses/new">申請する</Link></Button>}>
-        {returned > 0 && <p className={styles.attention}>差し戻された申請があります。理由を確認して修正してください。</p>}
+        {returnedRows.length > 0 && (
+          <Link href={returnedRows.length === 1 ? `/expenses/${returnedRows[0].id}` : "/expenses"} className={styles.attention}>
+            差し戻された申請が{returnedRows.length}件あります。理由を確認して修正してください →
+          </Link>
+        )}
         {expenseRows.length ? (
           <List>
             {expenseRows.map((e) => (

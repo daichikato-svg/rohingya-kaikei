@@ -89,7 +89,7 @@ export default async function TreasuryExpensePage({ params }: { params: Promise<
               <Card title="振込を記録する">
                 <Muted>実際に振り込んだ日と金額を記録します。複数回に分けられます。</Muted>
                 {/* key は表示するたびに新しくなる。同じ画面からの再送信では二重に記録されない */}
-                <ActionForm key={e.paid} action={recordPayment} hidden={{ ...hidden, key: randomUUID() }} submitLabel="振込を記録する" confirm={{ title: "振込を記録しますか？", description: "記録すると会計台帳に支出として計上されます。" }}>
+                <ActionForm key={`${e.paid}-${remaining}`} action={recordPayment} hidden={{ ...hidden, key: randomUUID() }} submitLabel="振込を記録する" confirm={{ title: "振込を記録しますか？", description: "記録すると会計台帳に支出として計上されます。" }}>
                   <DateField name="paidOn" label="振込日" required defaultValue={todayJst()} max={todayJst()} />
                   <YenField name="amount" label="振込額" required defaultValue={remaining} hint={`残り ${yenText(remaining)}`} />
                 </ActionForm>

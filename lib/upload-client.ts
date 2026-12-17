@@ -1,21 +1,31 @@
 import { completeUpload, requestUpload } from "@/app/files/actions";
 
-export const ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
+export const ACCEPT = "image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,application/pdf";
 const MAX_BYTES = 5 * 1024 * 1024;
 const TARGET_BYTES = 500 * 1024;
 const MAX_SIDE = 1600;
 
 const toBlob = (canvas: HTMLCanvasElement, quality: number) => new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", quality));
 
-/** 長辺1600px・500KB以下を目安に縮小し、JPEG に変換する（HEIC は開ける端末＝iPhone などで変換される） */
-async function prepare(file: File): Promise<Blob> {
-  if (file.type === "application/pdf") return file;
-  let bitmap: ImageBitmap;
+/** HEIC は iPhone・Mac なら自分で開ける。開けない端末（Windows・Android など）でだけ、変換用の大きな部品を読み込む */
+async function decode(file: File): Promise<ImageBitmap> {
   try {
-    bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+    return await createImageBitmap(file, { imageOrientation: "from-image" });
   } catch {
+    try {
+      const { heicTo, isHeic } = await import("heic-to/csp");
+      if (await isHeic(file)) return await heicTo({ blob: file, type: "bitmap" });
+    } catch {
+      // 下のエラーにまとめる
+    }
     throw new Error("この画像は読み込めません。JPEG か PNG で保存し直してください");
   }
+}
+
+/** 長辺1600px・500KB以下を目安に縮小し、JPEG に変換する */
+async function prepare(file: File): Promise<Blob> {
+  if (file.type === "application/pdf") return file;
+  const bitmap = await decode(file);
   const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);

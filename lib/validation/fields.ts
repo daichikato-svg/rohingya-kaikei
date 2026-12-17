@@ -1,6 +1,9 @@
 import { z } from "zod";
 import { todayJst } from "@/lib/format";
 
+// 文言を指定していない検証でも、英語のエラーを画面に出さない
+z.config(z.locales.ja());
+
 const toHalf = (v: string) => v.replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0));
 const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
 
@@ -14,7 +17,7 @@ export const yen = z.preprocess(
     .string()
     .regex(/^\d+$/, "金額を整数で入力してください")
     .transform(Number)
-    .pipe(z.number().int().min(1, "1円以上で入力してください").max(99_999_999, "金額が大きすぎます")),
+    .pipe(z.number().min(1, "1円以上で入力してください").max(99_999_999, "金額が大きすぎます")),
 );
 export const optionalYen = z.preprocess((v) => text(v) || null, yen.nullable());
 

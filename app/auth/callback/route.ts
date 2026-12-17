@@ -9,7 +9,7 @@ export async function GET(request: NextRequest) {
   if (!code) {
     // 登録前フックやDBのトリガーで拒否されたときは、エラーの説明付きで戻ってくる
     const rejected = /keio\.jp|Database error saving new user/i.test(params.get("error_description") ?? "");
-    return to(`/login?error=${rejected ? "domain" : "failed"}`);
+    return to(`/login?error=${rejected ? "domain" : params.get("error") === "access_denied" ? "cancelled" : "failed"}`);
   }
   const supabase = await createClient();
   const { data, error } = await supabase.auth.exchangeCodeForSession(code);

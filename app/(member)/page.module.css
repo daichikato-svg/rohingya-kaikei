@@ -16,5 +16,5 @@
   @apply rounded-xl bg-success-soft px-4 py-3 text-sm font-medium text-success;
 }
 .attention {
-  @apply rounded-lg bg-danger-soft p-3 text-sm text-destructive;
+  @apply block rounded-lg bg-danger-soft p-3 text-sm text-destructive;
 }
