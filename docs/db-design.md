@@ -1,6 +1,47 @@
-# DB設計（初版）
+# DB設計
 
-> この設計は要件定義から起こした**初版**です。指示書のとおり、実装前にレビューして確定してください。変更したらこのファイルを更新してからマイグレーションを書きます。
+> 実装（`supabase/migrations/`）と食い違う場合は、マイグレーションが正です。変更するときは、このファイルを更新してからマイグレーションを書きます。
+
+## 実装時に初版から変えた点（要レビュー）
+
+以下は実装時の判断で、団体の確認はまだ取っていません。下の表の列の説明より、この節を優先します。
+
+### 構造
+
+| 対象 | 変更 | 理由 |
+| --- | --- | --- |
+| 会計年度 | `app_settings` の2列をやめ、`fiscal_year_rules`（適用する年度、開始月）を追加 | 開始月を変えても、過去の年度の区切りが動かないようにするため |
+| 台帳 | `signed_amount` を追加。取消は元と同じ `direction` で、集計ではマイナスとして数える | 取消が「支出」に見えないようにするため |
+| 台帳 | `generation` を追加し、徴収の一意制約を `(collection_member_id, generation)` に変更 | 入金確認を取り消したあと、確認し直せるようにするため。取り消さずに2回計上することはできない |
+| 台帳 | 訂正にも一意制約。`update`／`delete`／`truncate` をトリガーで拒否（`audit_logs` も同じ） | 管理用の鍵を使っても書き換えられないようにするため |
+| 振込済み額 | `expense_payments` の合計ではなく、台帳から計算 | 振込の取消・訂正を反映するため |
+| 画像 | `expense_receipts.removed_at`、徴収・手動支出に `*_purged_at` を追加 | 再提出で外した画像も過去の版から確認するため。整理した日時を残すため |
+| 経費申請 | 下書きの間だけ利用日・金額の未入力を許す | 途中で保存できるようにするため |
+| お知らせ | `author_name` を追加 | 一般会員は他人のプロフィールを読めないため |
+| メール | 状態 `sending` と `claimed_at` を追加 | 同じメールを同時に2回送らないため |
+| `private` スキーマ | 内部用の関数、`rate_limit_events`、`login_email_approvals` | API から直接呼べないようにするため |
+
+### 権限
+
+- 会計担当者の操作は**すべて** aal2 が必要（初版は重要操作だけ）。全会員分の読み取りも aal2 が必要。
+- テーブルへの直接の書き込みは、区分・設定・お知らせも含めて一切許可しない。すべて関数を通す。
+- 口座の暗号文は直接 `select` できず、`reveal_bank_account()` だけが返す（操作履歴に残る）。
+- Storage へのアップロードは、サーバーが権限を確認して発行した署名付きURLでだけできる。中身の形式を確認してから登録する。表示用のURLの期限は60秒。
+- ログイン用アドレスを変えると、古い Google アカウントの紐付けを外す。
+
+### 動作（仕様の確認が必要なもの）
+
+| 項目 | 今の動作 |
+| --- | --- |
+| 承認額 | 申請額を超えられない |
+| 下書き | 会計担当者には見えない |
+| 期限超過の判定 | 最初に提出した日で判定する（差し戻しで時間がかかっても超過にしない） |
+| 申請の削除 | 会計担当者が承認前に行う。理由が必須 |
+| 退会 | 元に戻せない |
+| 期首残高 | 会計担当者が登録できる。登録していない年度は前年度の期末残高を引き継ぐ |
+| 会計年度の開始月の変更 | 切り替わりの年度は12か月より長く、または短くなる |
+| 残高 | 活動・経費ベースの表示でも、実際のお金の動きで計算する |
+| 訂正 | 金額だけ。日付や区分の誤りは、取り消してから登録し直す |
 
 ## 基本ルール
 
@@ -72,8 +113,6 @@
 
 | 列 | 型 | 初期値 |
 | --- | --- | --- |
-| fiscal_year_start_month | smallint (1–12) | 4 |
-| next_fiscal_year_start_month | smallint null | 次年度から適用する変更予約 |
 | allow_self_approval | boolean | true |
 | expense_deadline_months | smallint | 3 |
 | receipt_retention_years | smallint | 3 |
@@ -134,7 +173,7 @@
 | deleted_at | timestamptz null | 承認前の削除だけ |
 | created_at / updated_at | timestamptz | |
 
-- 振込済み額は `expense_payments` の合計（ビューで算出）。`approved_amount` を超える振込は関数で拒否。
+- 振込済み額は台帳から計算する。`approved_amount` を超える振込は関数で拒否。
 
 **expense_request_revisions**（提出・再提出ごとの内容のスナップショット）
 
@@ -253,7 +292,7 @@
 | created_by / created_at | | |
 
 一意制約（二重計上の防止）：
-- `unique (collection_member_id) where source = 'collection'`
+- `unique (collection_member_id, generation) where source = 'collection'`
 - `unique (expense_payment_id) where source = 'expense_payment'`
 - `unique (income_record_id) where source = 'manual_income'`
 - `unique (manual_expense_id) where source = 'manual_expense'`
@@ -311,22 +350,22 @@
 - **現金収支ベース**：`accounting_transactions` を `txn_date` で集計する。
 - **活動・経費ベース**：収入は台帳の `activity_date`、経費は「承認済み以上の経費申請の `approved_amount` を `used_on` で」＋「手動支出（台帳）」で集計する。
 - 期首残高：`opening_balances` の年度期首残高 ＋ 期間開始月より前の同年度の現金収支。
-- 年度の判定には `app_settings.fiscal_year_start_month` を使う（変更は次年度から適用）。
+- 年度の判定には `fiscal_year_rules` を使う（変更は次年度から適用）。
 - 概要・収支・月次報告・グラフはすべて `report_summary`（と内訳用の関数）を呼ぶ。
 
 ## RLS の方針（概要）
 
 | テーブル | 一般会員 | 会計担当者 | 管理者 |
 | --- | --- | --- | --- |
-| profiles | 自分を読む・一部更新 | 全員を読む | 全員を読む |
+| profiles | 自分を読む（更新は関数） | 全員を読む | 全員を読む |
 | user_roles | 自分を読む | 全員を読む | 全員を読む（変更は関数） |
-| bank_accounts | 自分を読む・書く（サーバー経由） | 全員を読む（aal2） | 同左 |
+| bank_accounts | 末尾4桁だけ読む（全桁と変更は関数） | 同じ（全員分、aal2） | 同左 |
 | expense_requests ほか経費系 | 自分の分 | 全件 | 全件 |
 | collection_requests / members | 自分が対象のもの | 全件 | 全件 |
 | income_records / manual_expenses / accounting_transactions / opening_balances | 不可 | 読む（書き込みは関数） | 同左 |
-| notices | 読む | 読む・書く | 同左 |
-| notifications | 自分の分（既読の更新のみ） | 自分の分 | 自分の分 |
-| app_settings / categories | 読む | 読む | 読む・書く |
+| notices | 読む | 読む（書き込みは関数） | 同左 |
+| notifications | 自分の分（既読は関数） | 自分の分 | 自分の分 |
+| app_settings / categories | 読む | 読む | 読む（書き込みは関数） |
 | audit_logs | 不可 | 不可 | 読む |
 
 - すべてのポリシーに `is_active_member()` を含め、利用停止・退会の会員は何も読めないようにする。
@@ -339,4 +378,4 @@
 | payment-proofs | 非公開 | `{user_id}/{collection_member_id}/{uuid}.{ext}` | 送金報告のスクリーンショット |
 | manual-receipts | 非公開 | `{manual_expense_id}/{uuid}.{ext}` | 手動支出の領収書 |
 
-- 署名付きURLはサーバー側で権限を確認してから発行（有効期限は短く、例：5分）。
+- 署名付きURLはサーバー側で権限を確認してから発行（有効期限60秒）。

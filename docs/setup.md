@@ -12,12 +12,39 @@
 | Vercel | 公開 | 1プロジェクト（Preview = dev、Production = prod） |
 | Google Cloud | Googleログイン | プロジェクトを2つ（dev / prod） |
 
+> **公開前に決めること**：Vercel の無料プラン（Hobby）は、**GitHub Organization の非公開リポジトリを公開できない**（[Vercel の資料](https://vercel.com/docs/git)）。また、非公開リポジトリではコミットの作者が Vercel アカウントの持ち主である必要がある。選択肢は、共有アカウントの個人リポジトリに置く、Vercel Pro にする、リポジトリを公開する、のどれか。
+>
+> GitHub の無料プランでは、非公開リポジトリのブランチ保護も使えない（[GitHub の資料](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule)）。その場合は「直接 push しない」を運用で守る。
+
 ## 2. PCに入れるもの（Linux）
 
 - Git、Node.js（LTS版）、VS Code
-- Docker（任意。Supabase を手元で動かす場合だけ。なければ dev のクラウドプロジェクトを使う）
+- Docker（テストに必要。手元で Supabase を動かす）
 
 確認：`git --version`、`node -v`
+
+### 手元で動かす
+
+クラウドのアカウントがなくても、開発とテストができる。
+
+```bash
+npm ci
+npx supabase start             # 初回はダウンロードに時間がかかる
+npx supabase status            # 表示された URL と鍵を .env.local に書く
+cp .env.example .env.local     # 初回だけ。値は「7. 環境変数」を参照
+npm run dev
+```
+
+テスト：
+
+```bash
+npm run lint && npm run typecheck && npm test
+npx supabase db reset && npm run test:db   # RLS と DB 関数
+npx playwright install chromium            # 初回だけ
+npm run test:e2e                           # 手元の DB を初期化してから、画面を通しで操作する
+```
+
+`supabase/seed.sql` の架空会員は、パスワードが公開されている。**クラウドのプロジェクトには入れない**（`db push --include-seed` を使わない）。
 
 ## 3. GitHub リポジトリ
 
@@ -57,7 +84,9 @@ GitHub の Settings → Branches で、`main` と `develop` に「PR を必須�
    - dev：Site URL は develop ブランチの Vercel URL。Redirect URLs に `http://localhost:3000/**` と develop ブランチの URL を追加
    - prod：Site URL は本番 URL。Redirect URLs に本番 URL を追加
 5. Authentication → Hooks → Before User Created に `hook_before_user_created` を登録（フェーズ2のマイグレーション後）。
-6. Storage のバケットはマイグレーションで作成する（`docs/db-design.md`）。
+6. Authentication → Providers → **Email を無効にする**（ログインは Google だけ）。
+7. Authentication → Multi-Factor で TOTP を有効にする。
+8. Storage のバケットはマイグレーションで作成する（`docs/db-design.md`）。
 
 手元との接続：
 
@@ -67,6 +96,16 @@ npx supabase link --project-ref <devのproject ref>   # 普段は dev にリン�
 npx supabase db push                                 # dev に適用
 # prod に適用するときだけ prod にリンクし直して db push → 終わったら dev に戻す
 ```
+
+### 最初の管理者
+
+管理者にする人が一度ログインしたあと、SQL Editor で1回だけ実行する。管理者がいる間は使えないので、2人目からは画面で変更する。
+
+```sql
+select private.bootstrap_admin('<その人の @keio.jp アドレス>');
+```
+
+続けて、本人が認証アプリを登録する。1人が使えなくなっても困らないよう、管理者は2人以上にする。
 
 ## 5. Google Cloud（dev と prod の2つ）
 
@@ -116,3 +155,42 @@ npx supabase db push                                 # dev に適用
 | `SUPABASE_DB_URL_PROD` | 週次バックアップ用の接続文字列 |
 | `BACKUP_ENCRYPTION_PASSPHRASE` | バックアップの暗号化 |
 | `SUPABASE_URL_DEV` / `SUPABASE_URL_PROD` と各 publishable key | 毎日の休止対策アクセス |
+
+- `SUPABASE_DB_URL_PROD` は、Supabase の Connect に出る **Session pooler** の接続文字列を使う。Direct connection は IPv6 専用で、GitHub Actions からつながらない。
+- 定期実行は、既定のブランチ（`main`）に入ってから動き始める。
+- `BACKUP_ENCRYPTION_PASSPHRASE` は GitHub の外にも保管する。失うとバックアップを開けない。
+
+## 10. 運用
+
+### バックアップと復元
+
+毎週日曜3時に DB のダンプを暗号化し、Actions の Artifacts に90日間残す。**領収書などの画像は含まれない**。口座情報を読むには、バックアップとは別に `BANK_ENCRYPTION_KEYS` も必要。
+
+復元は、新しい Supabase プロジェクトなど空の DB で試してから行う。
+
+```bash
+# 復号したファイルには個人情報が入っている。作業後に必ず消す
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:PASSPHRASE -in kaikei-YYYYMMDD.dump.enc -out kaikei.dump
+pg_restore --list kaikei.dump                                    # 中身の確認
+pg_restore --no-owner --no-privileges -d "<空のDBの接続文字列>" kaikei.dump
+rm kaikei.dump
+```
+
+手元の空の PostgreSQL への復元では、件数と残高の一致を確認した。Supabase のプロジェクトには `auth` の表が最初からあるため、そのままでは衝突する。Supabase への復元手順は、公開前に dev で一度試して確定する。
+
+### 認証アプリを失くした
+
+Supabase の Authentication → Users で本人を開き、MFA の登録を削除する。本人確認をしてから行う。次に会計管理画面を開くと、登録画面になる。
+
+### 口座の暗号化鍵を替える
+
+1. `BANK_ENCRYPTION_KEYS` に新しい版を足す（例：`{"1":"…","2":"…"}`）。古い鍵は消さない。
+2. `BANK_ENCRYPTION_ACTIVE_VERSION` を `2` にして公開し直す。以後の登録・変更は新しい鍵を使う。
+3. `select count(*) from bank_accounts where key_version = 1;` が0になるまで、古い鍵を残す。
+
+### 会計担当の引き継ぎ
+
+1. 新しい担当者が一度ログインし、管理者が「会員」画面で権限を変更する。
+2. 新しい担当者が認証アプリを登録し、会計管理画面に入れることを確認する。
+3. 前任者の権限を一般会員に戻す。
+4. 共有 Gmail・Supabase・Vercel・GitHub の保管場所と、口座の暗号化鍵・バックアップのパスフレーズの場所を引き継ぐ。
