@@ -36,3 +36,6 @@ jobs:
       - run: npm run test:db
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+      - run: npm run test:e2e:webkit
+      # E2E で作ったデータを使う
+      - run: npm run test:backup

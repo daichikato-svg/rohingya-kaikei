@@ -2,16 +2,18 @@ import { execFileSync } from "node:child_process";
 import { createHmac } from "node:crypto";
 import { loadEnvFile } from "node:process";
 import { createServerClient } from "@supabase/ssr";
+import { createClient } from "@supabase/supabase-js";
 import type { Browser, Page } from "@playwright/test";
 
 loadEnvFile(".env.local");
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+const apikey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
 if (!/127\.0\.0\.1|localhost/.test(url)) throw new Error("E2E はローカルの Supabase に対してだけ実行できます");
 
 /** Google ログインの代わりに、seed の会員のセッションを Cookie に入れる */
 export async function openAs(browser: Browser, who: "member1" | "member2" | "treasurer" | "admin"): Promise<Page> {
   const jar: { name: string; value: string }[] = [];
-  const supabase = createServerClient(url, process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!, { cookies: { getAll: () => [], setAll: (l) => void jar.push(...l) } });
+  const supabase = createServerClient(url, apikey, { cookies: { getAll: () => [], setAll: (l) => void jar.push(...l) } });
   const { error } = await supabase.auth.signInWithPassword({ email: `test-${who}@keio.jp`, password: "local-test-only" });
   if (error) throw error;
   const context = await browser.newContext();
@@ -48,3 +50,29 @@ export async function expectNoHorizontalScroll(page: Page) {
 /** 画面では作れない状態（何年も前のデータなど）を、ローカルのDBに直接用意する */
 export const sql = (query: string) =>
   execFileSync("docker", ["exec", "-i", "supabase_db_rohingya-kaikei", "psql", "-U", "postgres", "-v", "ON_ERROR_STOP=1", "-Atq"], { input: query, encoding: "utf8" }).trim();
+
+/** DB を seed の状態に戻し、API が応答するまで待つ */
+export async function resetDb() {
+  execFileSync("npx", ["supabase", "db", "reset"], { stdio: "pipe" });
+  for (let i = 0; i < 60; i++) {
+    const ok = await Promise.all([fetch(`${url}/auth/v1/health`, { headers: { apikey } }), fetch(`${url}/rest/v1/categories?select=id`, { headers: { apikey } })])
+      .then(([auth, rest]) => auth.ok && rest.status === 401, () => false);
+    if (ok) return;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error("Supabase が起動しません");
+}
+
+export const anonClient = () => createClient(url, apikey, { auth: { persistSession: false } });
+
+/** 画面を通さず、そのページの会員として API を直接呼ぶ */
+export async function apiAs(page: Page) {
+  const jar = await page.context().cookies();
+  return createServerClient(url, apikey, { cookies: { getAll: () => jar, setAll: () => {} } });
+}
+
+type Mail = { ID: string; Subject: string; To: { Address: string }[] };
+const mailpit = (path: string, init?: RequestInit) => fetch(`http://127.0.0.1:54324/api/v1${path}`, init);
+export const clearMails = () => mailpit("/messages", { method: "DELETE" });
+export const listMails = async () => ((await (await mailpit("/messages?limit=200")).json()) as { messages: Mail[] }).messages;
+export const mailText = async (id: string) => ((await (await mailpit(`/message/${id}`)).json()) as { Text: string }).Text;

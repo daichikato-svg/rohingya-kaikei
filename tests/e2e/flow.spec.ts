@@ -1,8 +1,8 @@
 import { expect, test, type Page } from "@playwright/test";
 import sharp from "sharp";
-import { enrollMfa, expectNoHorizontalScroll, openAs, sql } from "./helpers";
+import { enrollMfa, expectNoHorizontalScroll, openAs, resetDb, sql } from "./helpers";
 
-// 1つの流れとして順に実行する（前のテストのデータを使う）。実行前に npx supabase db reset が必要
+// 1つの流れとして順に実行する（前のテストのデータを使う）
 test.describe.configure({ mode: "serial" });
 
 let png: Buffer;
@@ -11,6 +11,8 @@ const confirmDialog = (p: Page, name: string) => p.getByRole("alertdialog").getB
 const toast = (p: Page, text: string) => expect(p.getByText(text, { exact: true }).first()).toBeVisible();
 
 test.beforeAll(async ({ browser }) => {
+  test.setTimeout(120_000);
+  await resetDb();
   png = await sharp({ create: { width: 2400, height: 1200, channels: 3, background: "#c33" } }).png().toBuffer();
   [member, other, treasurer, admin] = await Promise.all((["member1", "member2", "treasurer", "admin"] as const).map((w) => openAs(browser, w)));
   for (const p of [member, other, treasurer, admin]) p.on("console", (m) => m.type() === "error" && /Content Security Policy|hydrat/i.test(m.text()) && console.error("CONSOLE", p.url(), m.text()));

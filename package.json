@@ -10,7 +10,9 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:db": "supabase test db",
-    "test:e2e": "supabase db reset && playwright test"
+    "test:backup": "scripts/test-backup.sh",
+    "test:e2e": "playwright test",
+    "test:e2e:webkit": "scripts/e2e-webkit.sh"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

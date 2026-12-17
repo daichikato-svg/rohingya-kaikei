@@ -41,8 +41,14 @@ npm run dev
 npm run lint && npm run typecheck && npm test
 npx supabase db reset && npm run test:db   # RLS と DB 関数
 npx playwright install chromium            # 初回だけ
-npm run test:e2e                           # 手元の DB を初期化してから、画面を通しで操作する
+npm run test:e2e                           # 画面の通し操作、APIの直接呼び出し、同時実行、メール
+npm run test:e2e:webkit                    # 同じテストを iPhone Safari と同じエンジンで（ブラウザは Docker の中で動く）
+npm run test:backup                        # バックアップを作り、空の DB に復元して件数と残高を比べる
 ```
+
+E2E は、実行のたびに**手元の DB を初期化する**。手元以外の Supabase には接続しないようになっている。
+
+メールの中身を見たいときは、`.env.local` に `LOCAL_SMTP_PORT=54325` と、`DEV_MAIL_ALLOWLIST` に宛先を書く。送ったメールは http://127.0.0.1:54324 に届き、外には出ない。
 
 `supabase/seed.sql` の架空会員は、パスワードが公開されている。**クラウドのプロジェクトには入れない**（`db push --include-seed` を使わない）。
 

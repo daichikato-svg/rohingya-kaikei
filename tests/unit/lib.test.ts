@@ -91,6 +91,13 @@ describe("メール", () => {
     vi.stubEnv("APP_ENV", "production");
     expect(isAllowedRecipient("member@keio.jp")).toBe(true);
   });
+
+  it("手元用のメールサーバーの設定は、本番では無視する", async () => {
+    vi.stubEnv("APP_ENV", "production");
+    vi.stubEnv("LOCAL_SMTP_PORT", "54325");
+    vi.stubEnv("GMAIL_USER", "");
+    await expect(sendMail({ to: "member@keio.jp", subject: "", text: "" })).rejects.toThrow("GMAIL_USER");
+  });
 });
 
 it("月の計算と表示", () => {
