@@ -1,0 +1,342 @@
+# DB設計（初版）
+
+> この設計は要件定義から起こした**初版**です。指示書のとおり、実装前にレビューして確定してください。変更したらこのファイルを更新してからマイグレーションを書きます。
+
+## 基本ルール
+
+- 金額は `integer`（円）。すべて `check (amount > 0)` などで範囲を制限する。
+- 業務日付は `date`、操作日時は `timestamptz`。表示と「今日」の判定は Asia/Tokyo。
+- 主キーは `uuid`（`gen_random_uuid()`）。ただし `audit_logs` は `bigint generated always as identity`。
+- 全テーブルに RLS を有効化する。書き込みは原則として `security definer` のDB関数経由にし、テーブルへの直接の `insert/update/delete` は必要なものだけ許可する。
+- `security definer` 関数は `set search_path = ''` を付け、関数の中で権限・状態・aal を必ず確認する。
+- 削除は原則しない。必要なものは `deleted_at` による論理削除。会計台帳は追記のみ。
+
+## 列挙型
+
+| 型 | 値 |
+| --- | --- |
+| `member_status` | `active`（利用中）, `suspended`（利用停止）, `withdrawn`（退会） |
+| `app_role` | `member`（一般会員）, `treasurer`（会計担当者）, `admin`（管理者） |
+| `expense_status` | `draft`, `submitted`（申請済み）, `reviewing`（確認中）, `approved`（承認済み・振込待ち）, `paid`（振込済み）, `returned`（差し戻し）, `withdrawn`（取り下げ） |
+| `collection_member_status` | `unpaid`, `reported`（送金報告済み）, `confirmed`（確認済み） |
+| `payment_method` | `bank`（銀行振込）, `cash`（現金）, `app`（送金アプリ） |
+| `category_kind` | `expense_type`（経費の申請区分）, `income`（収入区分）, `manual_expense`（手動支出区分）, `collection_purpose`（徴収目的） |
+| `txn_direction` | `income`, `expense` |
+| `txn_source` | `manual_income`, `collection`, `expense_payment`, `manual_expense`, `reversal`, `correction` |
+| `notice_importance` | `normal`, `important` |
+
+## テーブル
+
+### 会員と権限
+
+**profiles**（会員情報。`auth.users` と1対1）
+
+| 列 | 型 | 説明 |
+| --- | --- | --- |
+| id | uuid PK, FK → auth.users.id | |
+| full_name | text not null | 氏名 |
+| login_email | text not null unique | ログイン用 @keio.jp |
+| notify_email | text null | 通知先（null なら login_email に送る） |
+| grade | text null | 学年（任意） |
+| cohort | text null | 期（任意） |
+| status | member_status not null default 'active' | |
+| created_at / updated_at | timestamptz | |
+
+- 一般会員が更新できるのは `full_name`, `grade`, `cohort` だけ（列単位の権限または更新用関数で制限）。`status` と `login_email` は関数経由のみ。
+
+**user_roles**（権限。一般会員は書き換え不可）
+
+| 列 | 型 | 説明 |
+| --- | --- | --- |
+| user_id | uuid PK, FK → profiles.id | |
+| role | app_role not null default 'member' | admin は treasurer の権限も持つ |
+| granted_by | uuid null | |
+| granted_at | timestamptz | |
+
+- 変更は `set_member_role()` 関数のみ（管理者・aal2 必須）。管理者が1人だけのときの降格は拒否する。
+
+**notify_email_changes**（通知先メール変更の確認）
+
+| 列 | 型 |
+| --- | --- |
+| id | uuid PK |
+| user_id | uuid FK |
+| new_email | text |
+| token_hash | text（トークンはハッシュで保存） |
+| expires_at | timestamptz |
+| confirmed_at | timestamptz null |
+
+### 設定と区分
+
+**app_settings**（1行だけのテーブル。id = 1）
+
+| 列 | 型 | 初期値 |
+| --- | --- | --- |
+| fiscal_year_start_month | smallint (1–12) | 4 |
+| next_fiscal_year_start_month | smallint null | 次年度から適用する変更予約 |
+| allow_self_approval | boolean | true |
+| expense_deadline_months | smallint | 3 |
+| receipt_retention_years | smallint | 3 |
+| updated_by / updated_at | | |
+
+**categories**（区分。管理者が追加・名前変更できる）
+
+| 列 | 型 | 説明 |
+| --- | --- | --- |
+| id | uuid PK | |
+| kind | category_kind | |
+| name | text | |
+| requires_project | boolean default false | 経費区分で「プロジェクト名・内容」を必須にするか（その他の経費 = true） |
+| sort_order | int | |
+| is_active | boolean default true | 削除ではなく無効化 |
+
+初期データ：
+- expense_type：館林訪問の交通費（requires_project=false）、その他の経費（true）
+- income：三田祭、七夕祭、渉外、SAL、その他
+- manual_expense：会場費、振込手数料、備品、その他
+- collection_purpose：館林訪問、その他
+
+### 口座情報
+
+**bank_accounts**（本人1件）
+
+| 列 | 型 | 説明 |
+| --- | --- | --- |
+| user_id | uuid PK, FK | |
+| ciphertext | text | 金融機関名・支店名・預金種別・口座番号・口座名義のJSONを AES-256-GCM で暗号化（base64。IV と認証タグを含める） |
+| key_version | smallint | 使った鍵のバージョン |
+| account_last4 | text | 表示用の末尾4桁 |
+| updated_at | timestamptz | |
+
+- 暗号化・復号は Next.js サーバー側だけ。DBに平文は入れない。
+- 退会時に行ごと削除する。
+
+### 経費申請
+
+**expense_requests**
+
+| 列 | 型 | 説明 |
+| --- | --- | --- |
+| id | uuid PK | |
+| applicant_id | uuid FK → profiles | |
+| expense_type_id | uuid FK → categories | |
+| used_on | date not null | 利用日 |
+| project_name | text null | 区分により必須 |
+| content | text null | 区分により必須 |
+| requested_amount | integer not null > 0 | 申請額 |
+| approved_amount | integer null > 0 | 承認額 |
+| note | text null | 備考 |
+| status | expense_status | |
+| is_overdue | boolean | 提出時に「利用日から3か月超」かを記録 |
+| submitted_at / approved_at | timestamptz null | |
+| approved_by | uuid null | |
+| is_self_approved | boolean default false | |
+| deleted_at | timestamptz null | 承認前の削除だけ |
+| created_at / updated_at | timestamptz | |
+
+- 振込済み額は `expense_payments` の合計（ビューで算出）。`approved_amount` を超える振込は関数で拒否。
+
+**expense_request_revisions**（提出・再提出ごとの内容のスナップショット）
+
+| 列 | 型 |
+| --- | --- |
+| id | uuid PK |
+| request_id | uuid FK |
+| revision_no | int（request_id と一意） |
+| snapshot | jsonb |
+| created_by / created_at | |
+
+**expense_status_events**（状態変更の履歴。差し戻し理由・金額変更理由もここ）
+
+| 列 | 型 |
+| --- | --- |
+| id | uuid PK |
+| request_id | uuid FK |
+| from_status / to_status | expense_status |
+| reason | text null（差し戻し・減額・承認後の金額変更では必須） |
+| amount_before / amount_after | integer null |
+| actor_id | uuid |
+| created_at | timestamptz |
+
+**expense_receipts**
+
+| 列 | 型 | 説明 |
+| --- | --- | --- |
+| id | uuid PK | |
+| request_id | uuid FK | 1申請5枚まで（関数で確認） |
+| storage_path | text unique | `receipts/{applicant_id}/{request_id}/{uuid}.{ext}` |
+| mime_type | text | image/jpeg, image/png, image/webp, application/pdf |
+| size_bytes | integer ≤ 5MB | |
+| original_name | text | 安全な形に変換した名前（表示用） |
+| uploaded_by / created_at | | |
+| purged_at | timestamptz null | 保管期間後に画像を削除した日時 |
+
+**expense_payments**（実際の振込。複数回可）
+
+| 列 | 型 | 説明 |
+| --- | --- | --- |
+| id | uuid PK | |
+| request_id | uuid FK | |
+| paid_on | date | 振込日 |
+| amount | integer > 0 | 振込額 |
+| recorded_by | uuid | |
+| idempotency_key | text unique | 二重登録防止 |
+| created_at | timestamptz | |
+
+### 500円徴収
+
+**collection_requests**
+
+| 列 | 型 | 説明 |
+| --- | --- | --- |
+| id | uuid PK | |
+| purpose_id | uuid FK → categories | |
+| activity_date | date | 徴収日（活動日） |
+| amount_per_person | integer > 0 | |
+| remit_to | text | 送金先（口座・送金アプリのID・現金の渡し方） |
+| note | text null | |
+| created_by / created_at / updated_at | | |
+| deleted_at | timestamptz null | 確認済みの会員がいない間だけ |
+
+**collection_members**
+
+| 列 | 型 | 説明 |
+| --- | --- | --- |
+| id | uuid PK | |
+| collection_request_id | uuid FK | |
+| user_id | uuid FK | |
+| status | collection_member_status | |
+| reported_at | timestamptz null | |
+| reported_paid_on | date null | 送金日 |
+| payment_method | payment_method null | |
+| report_note | text null | |
+| report_attachment_path | text null | スクリーンショット（任意） |
+| confirmed_at / confirmed_by | null | |
+| returned_reason | text null | 未払いに戻した理由 |
+| unique (collection_request_id, user_id) | | |
+
+### 収入・支出・台帳
+
+**income_records**（手動の収入）：id, category_id, title（詳細名）, received_on, amount, note, created_by, created_at
+
+**manual_expenses**（手動の支出）：id, category_id, title, paid_on, amount, note, receipt_path null, created_by, created_at
+
+**opening_balances**（期首残高 = 繰越金）
+
+| 列 | 型 |
+| --- | --- |
+| fiscal_year | int PK（年度の開始年。例：2026年4月始まり → 2026） |
+| amount | integer（0以上。マイナスもあり得るなら制約を外す） |
+| note | text |
+| set_by / set_at | |
+
+**accounting_transactions**（統一会計台帳。追記のみ）
+
+| 列 | 型 | 説明 |
+| --- | --- | --- |
+| id | uuid PK | |
+| direction | txn_direction | |
+| amount | integer > 0 | |
+| txn_date | date | 現金ベースの日付（入金確認日・振込日・支払日。訂正は元の取引の日付） |
+| activity_date | date | 活動・経費ベースの日付（徴収の活動日・経費の利用日。手動は txn_date と同じ） |
+| source | txn_source | |
+| category_id | uuid null | |
+| income_record_id | uuid null | |
+| manual_expense_id | uuid null | |
+| expense_request_id | uuid null | |
+| expense_payment_id | uuid null | |
+| collection_request_id | uuid null | |
+| collection_member_id | uuid null | |
+| reverses_id | uuid null FK → accounting_transactions | 取消・訂正で打ち消す元の取引 |
+| reason | text null | 取消・訂正では必須 |
+| idempotency_key | text unique | |
+| created_by / created_at | | |
+
+一意制約（二重計上の防止）：
+- `unique (collection_member_id) where source = 'collection'`
+- `unique (expense_payment_id) where source = 'expense_payment'`
+- `unique (income_record_id) where source = 'manual_income'`
+- `unique (manual_expense_id) where source = 'manual_expense'`
+- `unique (reverses_id) where source = 'reversal'`（同じ取引を2回打ち消さない）
+
+### お知らせ・通知・メール
+
+**notices**：id, title, body, importance, author_id, created_at, updated_at, deleted_at
+
+**notifications**（サイト内通知）：id, user_id, type, title, body, link, read_at null, created_at
+
+**email_outbox**（送信待ちメール。再送とdevでの宛先制限に使う）：id, to_address, template, payload jsonb, status（pending/sent/failed/skipped）, attempts, last_error, created_at, sent_at
+
+### 操作履歴
+
+**audit_logs**（追加のみ）
+
+| 列 | 型 |
+| --- | --- |
+| id | bigint identity PK |
+| actor_id | uuid null |
+| action | text（例：`expense.approve`, `expense.self_approve`, `bank.reveal`, `member.suspend`） |
+| target_table | text |
+| target_id | text |
+| before / after | jsonb null（機密情報は入れない） |
+| created_at | timestamptz |
+
+- `update` と `delete` の権限は誰にも与えない。書き込みは `write_audit_log()` 関数だけ。
+
+## 主なDB関数（security definer）
+
+| 関数 | 誰が | 内容 |
+| --- | --- | --- |
+| `hook_before_user_created(event)` | Supabase Auth | @keio.jp 以外のメールと未確認メールを拒否 |
+| `handle_new_user()`（auth.users の after insert トリガー） | 自動 | profiles と user_roles(member) を作成し、監査ログを残す |
+| `is_active_member()` / `is_treasurer()` / `is_admin()` / `has_aal2()` | RLSから | 現在のユーザーの状態・権限・aal を返す |
+| `submit_expense(...)` | 本人 | 下書き→申請済み。リビジョンを保存、期限超過を判定 |
+| `review_expense(id)` | 会計担当者 | 申請済み→確認中 |
+| `approve_expense(id, approved_amount, reason)` | 会計担当者・aal2 | 口座登録を確認。減額なら理由必須。自己承認の可否を設定で判定し、記録と通知 |
+| `return_expense(id, reason)` | 会計担当者 | 差し戻し（理由必須） |
+| `change_approved_amount(id, amount, reason)` | 会計担当者・aal2 | 承認後の金額変更。履歴を残す |
+| `record_expense_payment(id, paid_on, amount, key)` | 会計担当者・aal2 | 振込を記録し、同じトランザクションで台帳に支出を追加。合計が承認額に達したら paid |
+| `create_collection(...)` | 会計担当者 | 依頼と対象会員を作成（利用停止中は除外） |
+| `report_collection_payment(...)` | 本人 | 未払い→送金報告済み |
+| `confirm_collection_payment(member_id, key)` | 会計担当者・aal2 | 確認済みにし、台帳に収入を追加 |
+| `return_collection_payment(member_id, reason)` | 会計担当者 | 未払いに戻す |
+| `create_manual_income(...)` / `create_manual_expense(...)` | 会計担当者・aal2 | 記録と台帳追加を同時に |
+| `reverse_transaction(id, reason)` / `correct_transaction(id, new_amount, reason)` | 会計担当者・aal2 | 打ち消し取引（＋正しい取引）を元の日付で追加 |
+| `set_member_role(user_id, role)` | 管理者・aal2 | 最後の管理者は降格不可 |
+| `set_member_status(user_id, status)` | 会計担当者（一般会員のみ）／管理者 | 退会は振込待ちがあれば拒否し、口座情報を削除 |
+| `report_summary(from_month, to_month, basis)` | 会計担当者 | 期間集計。すべての画面がこれを使う |
+
+## 集計の考え方
+
+- **現金収支ベース**：`accounting_transactions` を `txn_date` で集計する。
+- **活動・経費ベース**：収入は台帳の `activity_date`、経費は「承認済み以上の経費申請の `approved_amount` を `used_on` で」＋「手動支出（台帳）」で集計する。
+- 期首残高：`opening_balances` の年度期首残高 ＋ 期間開始月より前の同年度の現金収支。
+- 年度の判定には `app_settings.fiscal_year_start_month` を使う（変更は次年度から適用）。
+- 概要・収支・月次報告・グラフはすべて `report_summary`（と内訳用の関数）を呼ぶ。
+
+## RLS の方針（概要）
+
+| テーブル | 一般会員 | 会計担当者 | 管理者 |
+| --- | --- | --- | --- |
+| profiles | 自分を読む・一部更新 | 全員を読む | 全員を読む |
+| user_roles | 自分を読む | 全員を読む | 全員を読む（変更は関数） |
+| bank_accounts | 自分を読む・書く（サーバー経由） | 全員を読む（aal2） | 同左 |
+| expense_requests ほか経費系 | 自分の分 | 全件 | 全件 |
+| collection_requests / members | 自分が対象のもの | 全件 | 全件 |
+| income_records / manual_expenses / accounting_transactions / opening_balances | 不可 | 読む（書き込みは関数） | 同左 |
+| notices | 読む | 読む・書く | 同左 |
+| notifications | 自分の分（既読の更新のみ） | 自分の分 | 自分の分 |
+| app_settings / categories | 読む | 読む | 読む・書く |
+| audit_logs | 不可 | 不可 | 読む |
+
+- すべてのポリシーに `is_active_member()` を含め、利用停止・退会の会員は何も読めないようにする。
+
+## Storage
+
+| バケット | 公開 | パス | 備考 |
+| --- | --- | --- | --- |
+| receipts | 非公開 | `{applicant_id}/{request_id}/{uuid}.{ext}` | 経費の領収書。5MB、画像とPDF |
+| payment-proofs | 非公開 | `{user_id}/{collection_member_id}/{uuid}.{ext}` | 送金報告のスクリーンショット |
+| manual-receipts | 非公開 | `{manual_expense_id}/{uuid}.{ext}` | 手動支出の領収書 |
+
+- 署名付きURLはサーバー側で権限を確認してから発行（有効期限は短く、例：5分）。
