@@ -10,6 +10,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # 公開リポジトリの Artifacts は誰でもダウンロードできる。暗号化していても個人情報を置かない
+      - name: 非公開リポジトリであることを確認する
+        run: |
+          if [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" != "true" ]; then
+            echo "::error::公開リポジトリではバックアップを保存できません。docs/setup.md の「バックアップと復元」を参照"
+            exit 1
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
       - uses: actions/checkout@v7
       - run: scripts/backup-db.sh "kaikei-$(date -u +%Y%m%d).dump.enc"
         env:

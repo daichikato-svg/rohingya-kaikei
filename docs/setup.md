@@ -35,6 +35,14 @@ cp .env.example .env.local     # 初回だけ。値は「7. 環境変数」を�
 npm run dev
 ```
 
+**画面を見る**：手元には Google ログインがないので、架空の会員として入る。
+
+```bash
+npm run preview                # http://localhost:3201 を開き、入りたい会員を選ぶ
+```
+
+会計担当者と管理者で会計管理画面に入るには、スマホの認証アプリ（Google Authenticator など）での登録が必要。最初からやり直すときは `npx supabase db reset`。
+
 テスト：
 
 ```bash
@@ -169,6 +177,8 @@ select private.bootstrap_admin('<その人の @keio.jp アドレス>');
 ## 10. 運用
 
 ### バックアップと復元
+
+> **リポジトリを公開する場合**：公開リポジトリの Artifacts は、GitHub にログインした人なら誰でもダウンロードできる。そのため `backup.yml` は公開リポジトリでは失敗するようにしてある。バックアップ専用の**非公開リポジトリ**を作り、`backup.yml` と `scripts/backup-db.sh` とシークレットをそちらに置く。また、公開リポジトリの定期実行は、60日間更新がないと自動で止まる（`keepalive.yml` も非公開側に置けば避けられる）。
 
 毎週日曜3時に DB のダンプを暗号化し、Actions の Artifacts に90日間残す。**領収書などの画像は含まれない**。口座情報を読むには、バックアップとは別に `BANK_ENCRYPTION_KEYS` も必要。
 
