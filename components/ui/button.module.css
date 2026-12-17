@@ -1,0 +1,43 @@
+@reference "../../app/globals.css";
+
+.button {
+  @apply inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-transparent text-sm font-medium whitespace-nowrap transition-colors outline-none select-none;
+}
+.button:focus-visible {
+  @apply ring-3 ring-ring/50;
+}
+.button:disabled {
+  @apply cursor-not-allowed opacity-50;
+}
+.button svg {
+  @apply size-4 shrink-0;
+}
+
+.primary {
+  @apply bg-primary text-primary-foreground hover:bg-primary/85;
+}
+.outline {
+  @apply border-input bg-card hover:bg-muted;
+}
+.secondary {
+  @apply bg-secondary text-secondary-foreground hover:bg-border;
+}
+.ghost {
+  @apply hover:bg-muted;
+}
+.destructive {
+  @apply border-destructive/30 bg-danger-soft text-destructive hover:bg-destructive/15;
+}
+
+.size-default {
+  @apply h-11 px-4;
+}
+.size-sm {
+  @apply h-10 px-3 md:h-9;
+}
+.size-icon {
+  @apply size-11;
+}
+.block {
+  @apply w-full;
+}

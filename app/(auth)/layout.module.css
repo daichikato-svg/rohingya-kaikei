@@ -1,0 +1,17 @@
+@reference "../globals.css";
+
+.main {
+  @apply flex flex-1 items-center justify-center p-5;
+}
+.panel {
+  @apply flex w-full max-w-sm flex-col gap-6;
+}
+.brand {
+  @apply text-center;
+}
+.org {
+  @apply text-sm font-medium text-muted-foreground;
+}
+.name {
+  @apply text-3xl font-bold tracking-wide text-primary;
+}

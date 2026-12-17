@@ -1,0 +1,8 @@
+@reference "../../app/globals.css";
+
+.picker {
+  @apply grid grid-cols-2 gap-2;
+}
+.picker button {
+  @apply px-2;
+}

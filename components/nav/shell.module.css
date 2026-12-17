@@ -1,0 +1,23 @@
+@reference "../../app/globals.css";
+
+.shell {
+  @apply flex flex-1;
+}
+.side {
+  @apply sticky top-0 hidden h-dvh w-60 shrink-0 flex-col gap-6 overflow-y-auto border-r border-border bg-card p-4 md:flex;
+}
+.column {
+  @apply flex min-w-0 flex-1 flex-col;
+}
+.bar {
+  @apply sticky top-0 z-30 flex min-h-14 items-center justify-between gap-2 border-b border-border bg-card px-4;
+  padding-top: env(safe-area-inset-top);
+}
+/* PCではサイドバーにロゴがあるので、上部バーのロゴは隠す */
+.bar > :first-child {
+  @apply md:invisible;
+}
+.main {
+  @apply mx-auto w-full max-w-6xl p-4 md:p-6;
+  padding-bottom: calc(env(safe-area-inset-bottom) + 6rem);
+}

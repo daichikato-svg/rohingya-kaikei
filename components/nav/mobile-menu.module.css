@@ -1,0 +1,11 @@
+@reference "../../app/globals.css";
+
+.root {
+  @apply md:hidden;
+}
+.panel {
+  @apply absolute inset-x-0 top-full max-h-[80dvh] overflow-y-auto border-b border-border bg-card p-3 shadow-lg;
+}
+.footer {
+  @apply mt-3 border-t border-border pt-3;
+}

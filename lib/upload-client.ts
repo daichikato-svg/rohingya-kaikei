@@ -1,0 +1,49 @@
+import { completeUpload, requestUpload } from "@/app/files/actions";
+
+export const ACCEPT = "image/jpeg,image/png,image/webp,application/pdf";
+const MAX_BYTES = 5 * 1024 * 1024;
+const TARGET_BYTES = 500 * 1024;
+const MAX_SIDE = 1600;
+
+const toBlob = (canvas: HTMLCanvasElement, quality: number) => new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", quality));
+
+/** 長辺1600px・500KB以下を目安に縮小し、JPEG に変換する（HEIC は開ける端末＝iPhone などで変換される） */
+async function prepare(file: File): Promise<Blob> {
+  if (file.type === "application/pdf") return file;
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file, { imageOrientation: "from-image" });
+  } catch {
+    throw new Error("この画像は読み込めません。JPEG か PNG で保存し直してください");
+  }
+  const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const ctx = canvas.getContext("2d")!;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  let blob: Blob | null = null;
+  for (const q of [0.82, 0.7, 0.55, 0.4]) {
+    blob = await toBlob(canvas, q);
+    if (blob && blob.size <= TARGET_BYTES) break;
+  }
+  if (!blob) throw new Error("画像を変換できませんでした");
+  return blob;
+}
+
+export type UploadKind = "receipt" | "proof" | "manual";
+
+/** 縮小 → サーバーで権限確認と署名付きURLの発行 → 保存 → サーバーで中身の検証と登録 */
+export async function uploadFile(kind: UploadKind, targetId: string, file: File): Promise<void> {
+  const body = await prepare(file);
+  if (body.size > MAX_BYTES) throw new Error("ファイルは1つ5MBまでです");
+  const ticket = await requestUpload({ kind, targetId, type: body.type as "image/jpeg", size: body.size });
+  if (!ticket.ok) throw new Error(ticket.error);
+  const res = await fetch(ticket.url, { method: "PUT", headers: { "content-type": body.type }, body });
+  if (!res.ok) throw new Error("アップロードに失敗しました。もう一度お試しください");
+  const done = await completeUpload({ kind, targetId, path: ticket.path, name: file.name });
+  if (!done.ok) throw new Error(done.error);
+}

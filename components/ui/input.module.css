@@ -1,0 +1,31 @@
+@reference "../../app/globals.css";
+
+/* 文字を 16px 以上にして、iPhone で入力時に画面が拡大しないようにする */
+.control {
+  @apply h-11 w-full min-w-0 rounded-lg border border-input bg-card px-3 text-base outline-none;
+}
+.control::placeholder {
+  @apply text-muted-foreground;
+}
+.control:focus-visible {
+  @apply border-ring ring-3 ring-ring/30;
+}
+.control:disabled {
+  @apply bg-muted opacity-60;
+}
+.control[aria-invalid="true"] {
+  @apply border-destructive;
+}
+.textarea {
+  @apply h-auto min-h-24 py-2.5 leading-relaxed;
+}
+.select {
+  @apply pr-8;
+}
+
+.checkRow {
+  @apply flex min-h-11 cursor-pointer items-center gap-3 text-sm;
+}
+.check {
+  @apply size-5 shrink-0 accent-primary;
+}

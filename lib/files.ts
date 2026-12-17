@@ -1,0 +1,26 @@
+import "server-only";
+
+export const MAX_FILE_BYTES = 5 * 1024 * 1024;
+export const FILE_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" } as const;
+export type FileType = keyof typeof FILE_TYPES;
+
+/** 申告された形式を信用せず、ファイルの先頭バイトから形式を判定する */
+export function sniffType(b: Uint8Array): FileType | null {
+  const at = (i: number, ...v: number[]) => v.every((x, k) => b[i + k] === x);
+  if (at(0, 0xff, 0xd8, 0xff)) return "image/jpeg";
+  if (at(0, 0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)) return "image/png";
+  if (at(0, 0x52, 0x49, 0x46, 0x46) && at(8, 0x57, 0x45, 0x42, 0x50)) return "image/webp";
+  if (at(0, 0x25, 0x50, 0x44, 0x46, 0x2d)) return "application/pdf";
+  return null;
+}
+
+/** 表示用のファイル名。パスや制御文字などを取り除く（保存先には使わない） */
+export function safeFileName(name: string, type: FileType) {
+  const base = name
+    .normalize("NFC")
+    .replace(/\.[^.]*$/, "")
+    .replace(/[^\p{L}\p{N}_\-() ]/gu, "_")
+    .trim()
+    .slice(0, 80);
+  return `${base || "file"}.${FILE_TYPES[type]}`;
+}

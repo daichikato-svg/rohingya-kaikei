@@ -32,6 +32,12 @@ Next.js固有の規約は `AGENTS.md`（create-next-app が生成したもの）
 | テスト | Vitest（単体）、Playwright（E2E）、pgTAP / `supabase test db`（RLSとDB関数） |
 | 公開先 | Vercel（Hobby）。develop → dev、main → prod |
 
+### スタイルの書き方
+
+- `tsx` と `css` は**同じフォルダに、別々のファイル**で置く（例：`button.tsx` と `button.module.css`）。`tsx` の中に Tailwind のクラス名や `style` を直接書かない。
+- CSS は CSS Modules（`*.module.css`）で書く。先頭に `@reference` で `app/globals.css` を指定すると、`@apply` で Tailwind のクラスを使える。
+- 色は `app/globals.css` の変数を使う。`components/ui/` の shadcn/ui の部品も同じ形に直してある。`npx shadcn add` で追加したときは、クラス名を CSS に移す。
+
 新しいライブラリを追加するときは、理由をコミットメッセージかPRに書く。
 
 ## 3. 絶対に守るルール

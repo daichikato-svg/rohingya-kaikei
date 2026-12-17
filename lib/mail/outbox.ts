@@ -1,0 +1,40 @@
+import "server-only";
+import { z } from "zod";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { sendMail } from "./send";
+import { renderMail } from "./templates";
+
+const payload = z.object({ name: z.string(), title: z.string(), body: z.string(), link: z.string() });
+
+/**
+ * 送信待ちのメールを送る。操作の応答を返した後に呼ばれる。
+ * 時間内に送り切れなかった分や失敗した分は、次に誰かが操作したときに送り直す（最大5回）。
+ */
+export async function flushOutbox() {
+  const deadline = Date.now() + 40_000;
+  const db = createAdminClient();
+  const failed = new Set<string>();
+  try {
+    while (Date.now() < deadline) {
+      const { data, error } = await db.rpc("claim_emails", { p_limit: 15 });
+      if (error) throw new Error(`claim_emails: ${error.code}`);
+      if (!data.length) return;
+      await Promise.all(
+        data.map(async (row) => {
+          let status = "error";
+          let reason: string | null = null;
+          try {
+            status = await sendMail({ to: row.to_address, ...renderMail(payload.parse(row.payload)) });
+          } catch (e) {
+            failed.add(row.id);
+            reason = e instanceof Error ? e.message : "unknown";
+          }
+          await db.rpc("finish_email", { p_id: row.id, p_status: status, p_error: reason as string });
+        }),
+      );
+      if (failed.size) return; // 同じ失敗をその場で繰り返さず、次の機会に送り直す
+    }
+  } catch (e) {
+    console.error("outbox flush failed:", e instanceof Error ? e.message : "unknown");
+  }
+}

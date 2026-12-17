@@ -1,0 +1,17 @@
+@reference "../../app/globals.css";
+
+.filter {
+  @apply rounded-xl border border-border bg-card px-4 text-sm;
+}
+.filter summary {
+  @apply flex min-h-11 cursor-pointer items-center font-medium;
+}
+.form {
+  @apply grid items-end gap-3 pb-4 sm:grid-cols-2 lg:grid-cols-3;
+}
+.item {
+  @apply flex flex-col gap-1;
+}
+.item > span {
+  @apply text-xs text-muted-foreground;
+}

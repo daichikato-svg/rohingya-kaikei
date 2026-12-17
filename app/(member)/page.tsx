@@ -1,0 +1,72 @@
+import Link from "next/link";
+import { Badge, StatusBadge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Empty, List, ListLink } from "@/components/ui/data";
+import { Page } from "@/components/ui/layout";
+import { requireMember } from "@/lib/auth";
+import { dateText, dateTimeText, yenText } from "@/lib/format";
+import { expenseStatus } from "@/lib/labels";
+import { must } from "@/lib/queries";
+import { createClient } from "@/lib/supabase/server";
+import styles from "./page.module.css";
+
+export default async function HomePage() {
+  const viewer = await requireMember();
+  const supabase = await createClient();
+  const noticeCols = "id, title, importance, created_at";
+  const [unpaid, important, latest, expenses] = await Promise.all([
+    supabase.from("collection_members").select("id, collection_requests!inner(amount_per_person)").eq("user_id", viewer.id).eq("status", "unpaid"),
+    supabase.from("notices").select(noticeCols).eq("importance", "important").order("created_at", { ascending: false }).limit(3),
+    supabase.from("notices").select(noticeCols).eq("importance", "normal").order("created_at", { ascending: false }).limit(3),
+    supabase.from("expense_requests").select("id, used_on, requested_amount, status, categories(name)").eq("applicant_id", viewer.id).neq("status", "withdrawn").order("updated_at", { ascending: false }).limit(3),
+  ]);
+  const dues = must(unpaid);
+  const total = dues.reduce((sum, d) => sum + d.collection_requests.amount_per_person, 0);
+  const importantRows = must(important);
+  const latestRows = must(latest);
+  const expenseRows = must(expenses);
+  const returned = expenseRows.filter((e) => e.status === "returned").length;
+
+  return (
+    <Page title={`${viewer.name} さん`}>
+      {dues.length > 0 ? (
+        <Link href="/collections" className={styles.due}>
+          <span className={styles.dueLabel}>未払いの徴収が{dues.length}件あります</span>
+          <span className={styles.dueAmount}>{yenText(total)}</span>
+          <span className={styles.dueAction}>送金先を確認して報告する →</span>
+        </Link>
+      ) : (
+        <p className={styles.clear}>未払いの徴収はありません</p>
+      )}
+      {importantRows.length > 0 && (
+        <Card title="会計局からの案内">
+          <List>
+            {importantRows.map((n) => (
+              <ListLink key={n.id} href={`/notices/${n.id}`} title={n.title} meta={dateTimeText(n.created_at)} badge={<Badge tone="danger">重要</Badge>} />
+            ))}
+          </List>
+        </Card>
+      )}
+      <Card title="経費申請の状況" action={<Button asChild size="sm"><Link href="/expenses/new">申請する</Link></Button>}>
+        {returned > 0 && <p className={styles.attention}>差し戻された申請があります。理由を確認して修正してください。</p>}
+        {expenseRows.length ? (
+          <List>
+            {expenseRows.map((e) => (
+              <ListLink key={e.id} href={`/expenses/${e.id}`} title={e.categories.name} meta={`利用日 ${dateText(e.used_on)}`} aside={yenText(e.requested_amount)} badge={<StatusBadge status={expenseStatus[e.status]} />} />
+            ))}
+          </List>
+        ) : (
+          <Empty>申請はまだありません</Empty>
+        )}
+      </Card>
+      <Card title="最新のお知らせ" action={<Button asChild size="sm" variant="ghost"><Link href="/notices">すべて見る</Link></Button>}>
+        {latestRows.length ? (
+          <List>{latestRows.map((n) => <ListLink key={n.id} href={`/notices/${n.id}`} title={n.title} meta={dateTimeText(n.created_at)} />)}</List>
+        ) : (
+          <Empty>お知らせはまだありません</Empty>
+        )}
+      </Card>
+    </Page>
+  );
+}
