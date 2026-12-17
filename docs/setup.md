@@ -41,13 +41,14 @@ npm run dev
 npm run preview                # http://localhost:3201 を開き、入りたい会員を選ぶ
 ```
 
-会計担当者と管理者で会計管理画面に入るには、スマホの認証アプリ（Google Authenticator など）での登録が必要。最初からやり直すときは `npx supabase db reset`。
+同じページからログイン画面も見られる（手元では Google につながらない）。会計担当者と管理者で会計管理画面に入るには、スマホの認証アプリ（Google Authenticator など）での登録が必要。最初からやり直すときは `npx supabase db reset`。
 
 テスト：
 
 ```bash
 npm run lint && npm run typecheck && npm test
-npx supabase db reset && npm run test:db   # RLS と DB 関数
+npm run test:coverage                      # 単体テストが通っている範囲の一覧
+npm run test:db                            # RLS と DB 関数（手元の DB を初期化してから動く）
 npx playwright install chromium            # 初回だけ
 npm run test:e2e                           # 画面の通し操作、APIの直接呼び出し、同時実行、メール
 npm run test:e2e:webkit                    # 同じテストを iPhone Safari と同じエンジンで（ブラウザは Docker の中で動く）

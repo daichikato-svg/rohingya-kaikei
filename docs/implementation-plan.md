@@ -71,7 +71,7 @@
 
 - [x] `expense_requests`・`expense_request_revisions`・`expense_status_events`・`expense_receipts`・`expense_payments`
 - [x] 申請フォーム（区分ごとの必須項目、金額は数字キーボード、下書き保存）
-- [ ] 領収書アップロード（任意・最大5枚・5MB・画像とPDF、端末側で縮小と HEIC→JPEG 変換）、署名付き URL での表示（実装済み。HEIC の実ファイルでは未確認）
+- [x] 領収書アップロード（任意・最大5枚・5MB・画像とPDF、端末側で縮小と HEIC→JPEG 変換）、署名付き URL での表示
 - [x] 状態遷移の関数（提出・確認中・承認・差し戻し・再提出・取り下げ・承認前の削除）
 - [x] 期限超過（利用日から3か月）の表示
 - [x] 承認：承認額の入力（減額は理由必須）、口座登録の確認、自己承認の判定・記録・通知

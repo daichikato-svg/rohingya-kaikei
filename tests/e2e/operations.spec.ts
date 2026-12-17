@@ -1,0 +1,298 @@
+import { expect, test, type Page } from "@playwright/test";
+import { enrollMfa, openAs, resetDb, sql } from "./helpers";
+
+// flow.spec.ts で通らない操作（修正・取り下げ・取消・削除・権限・設定など）を、すべて画面から行う
+test.describe.configure({ mode: "serial" });
+
+const ID = { member1: "00000000-0000-4000-8000-000000000001", member2: "00000000-0000-4000-8000-000000000002", treasurer: "00000000-0000-4000-8000-000000000003" };
+const DETAIL = /\/[0-9a-f-]{36}$/;
+let member: Page, other: Page, treasurer: Page, admin: Page;
+const confirmDialog = (p: Page, name: string) => p.getByRole("alertdialog").getByRole("button", { name, exact: true }).click();
+const toast = (p: Page, text: string) => expect(p.getByText(text, { exact: true }).first()).toBeVisible();
+/** ボタンを押し、確認に答え、成功の通知を待つ */
+async function act(p: Page, button: string, message: string, answer = button) {
+  await p.getByRole("button", { name: button, exact: true }).click();
+  await confirmDialog(p, answer);
+  await toast(p, message);
+}
+async function registerBank(p: Page) {
+  await p.goto("/mypage/bank");
+  for (const [label, value] of [["金融機関名", "架空銀行"], ["支店名", "三田支店"], ["口座番号", "1234567"], ["口座名義", "カクウ"]]) await p.getByLabel(label).fill(value);
+  await p.getByRole("button", { name: "保存する" }).click();
+  await p.waitForURL("**/mypage");
+}
+async function applyExpense(p: Page, amount: string, usedOn = "2026-12-01") {
+  await p.goto("/expenses/new");
+  await p.getByLabel("利用日").fill(usedOn);
+  await p.getByLabel("申請金額").fill(amount);
+  await p.getByRole("button", { name: "申請する" }).click();
+  await p.waitForURL(DETAIL);
+  return p.url().split("/").pop()!;
+}
+
+test.beforeAll(async ({ browser }) => {
+  test.setTimeout(120_000);
+  await resetDb();
+  [member, other, treasurer, admin] = await Promise.all((["member1", "member2", "treasurer", "admin"] as const).map((w) => openAs(browser, w)));
+  await enrollMfa(treasurer);
+  await enrollMfa(admin);
+  await registerBank(member);
+});
+
+test("ログイン画面：理由ごとの案内と、アプリ内ブラウザの案内", async ({ browser, page }) => {
+  for (const [error, title] of [["domain", "keio.jp のアカウントが必要です"], ["blocked", "このアカウントは利用できません"], ["cancelled", "ログインを中止しました"], ["<script>", "ログインできませんでした"]]) {
+    await page.goto(`/login?error=${encodeURIComponent(error)}`);
+    await expect(page.getByText(title)).toBeVisible();
+  }
+  for (const [query, expected] of [["error=access_denied", "cancelled"], ["error=server_error&error_description=keio.jp+only", "domain"], ["code=wrong", "failed"], ["", "failed"]]) {
+    await page.goto(`/auth/callback?${query}`);
+    await expect(page).toHaveURL(new RegExp(`/login\\?error=${expected}$`));
+  }
+  await page.goto("/login");
+  // 手元では Google が未設定。英語のエラー画面に飛ばず、その場で知らせる
+  await page.getByRole("button", { name: "Googleでログイン" }).click();
+  await expect(page.getByText(/Google ログインがまだ設定されていません/)).toBeVisible();
+
+  const line = await (await browser.newContext({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) Mobile/15E148 Safari Line/15.0.0" })).newPage();
+  await line.goto("/login");
+  await expect(line.getByRole("link", { name: "Safari・Chrome で開く" })).toHaveAttribute("href", "/login?openExternalBrowser=1");
+  await expect(line.getByRole("button", { name: "Googleでログイン" })).toHaveCount(0);
+});
+
+test("プロフィールを編集する", async () => {
+  await member.goto("/mypage");
+  await member.getByLabel("学年").fill("2年");
+  await member.getByRole("button", { name: "保存する" }).click();
+  await toast(member, "プロフィールを保存しました");
+  await treasurer.goto(`/treasury/members/${ID.member1}`);
+  await expect(treasurer.getByText("2年", { exact: true })).toBeVisible();
+});
+
+test("iPhone の HEIC 写真は JPEG に変換して保存する", async () => {
+  await member.goto("/expenses/new");
+  await member.getByLabel("利用日").fill("2026-12-01");
+  await member.getByLabel("申請金額").fill("700");
+  await member.getByLabel("写真・ファイルから選ぶ").setInputFiles("tests/fixtures/receipt.heic");
+  await member.getByRole("button", { name: "申請する" }).click();
+  await member.waitForURL(DETAIL, { timeout: 30_000 });
+  const image = member.locator('img[src^="/files/receipt/"]');
+  await expect.poll(() => image.evaluate((i: HTMLImageElement) => [i.naturalWidth, i.naturalHeight].join("x"))).toBe("1200x800");
+  expect(sql("select mime_type from public.expense_receipts")).toBe("image/jpeg");
+});
+
+test("下書き → 続きを入力 → 提出 → 修正 → 取り下げ", async () => {
+  await member.goto("/expenses/new");
+  await member.getByLabel("備考").fill("あとで書く");
+  await member.getByRole("button", { name: "下書き保存" }).click();
+  await member.waitForURL(DETAIL);
+  const id = member.url().split("/").pop()!;
+  await treasurer.goto(`/treasury/expenses/${id}`);
+  await expect(treasurer.getByText("ページが見つかりません"), "下書きは会計担当者に見えない").toBeVisible();
+  await member.getByRole("link", { name: "続きを入力する" }).click();
+  await expect(member.getByLabel("備考")).toHaveValue("あとで書く");
+  await member.getByLabel("利用日").fill("2026-08-01");
+  await member.getByLabel("申請金額").fill("900");
+  await member.getByRole("button", { name: "申請する" }).click();
+  await toast(member, "申請しました");
+  await member.getByRole("link", { name: "内容を修正する" }).click();
+  await member.getByLabel("申請金額").fill("950");
+  await member.getByRole("button", { name: "修正を保存する" }).click();
+  await toast(member, "申請内容を修正しました");
+  // 利用日から3か月を過ぎているので、期限超過と表示される
+  await treasurer.goto("/treasury/expenses");
+  await expect(treasurer.getByText("期限超過")).toBeVisible();
+  await act(member, "取り下げる", "取り下げました");
+  expect(sql(`select status, requested_amount from public.expense_requests where id = '${id}'`)).toBe("withdrawn|950");
+});
+
+test("一覧を絞り込み、申請を削除する", async () => {
+  const id = await applyExpense(other, "333", "2026-10-10");
+  await treasurer.goto("/treasury/expenses?month=2026-10&name=太郎");
+  await expect(treasurer.getByText("架空 太郎")).toBeVisible();
+  await expect(treasurer.getByText("架空 花子")).toHaveCount(0);
+  await treasurer.goto(`/treasury/expenses/${id}`);
+  // 口座が未登録の人の申請は承認できない
+  await expect(treasurer.getByRole("button", { name: "承認する" })).toBeDisabled();
+  await treasurer.getByLabel("削除の理由").fill("重複した申請");
+  await treasurer.getByRole("button", { name: "削除する" }).click();
+  await confirmDialog(treasurer, "削除する");
+  await toast(treasurer, "申請を削除しました");
+  await other.goto(`/expenses/${id}`);
+  await expect(other.getByText("ページが見つかりません")).toBeVisible();
+});
+
+test("古い申請が差し戻されても、ホームに案内が出る", async () => {
+  const id = await applyExpense(member, "111");
+  await treasurer.goto(`/treasury/expenses/${id}`);
+  await treasurer.getByLabel("差し戻しの理由").fill("確認したい");
+  await act(treasurer, "差し戻す", "差し戻しました");
+  for (const amount of ["201", "202", "203"]) await applyExpense(member, amount);
+  await member.goto("/");
+  await member.getByRole("link", { name: /差し戻された申請が1件あります/ }).click();
+  await member.waitForURL(`**/expenses/${id}`);
+  await expect(member.getByText("確認したい").first()).toBeVisible();
+});
+
+test("承認額の変更 → 振込 → 振込の取消で振込待ちに戻る", async () => {
+  const id = await applyExpense(member, "5000");
+  await treasurer.goto(`/treasury/expenses/${id}`);
+  await act(treasurer, "承認する", "承認しました");
+  await treasurer.getByLabel("新しい承認額").fill("4000");
+  await treasurer.getByLabel("理由").fill("計算し直した");
+  await act(treasurer, "変更する", "承認額を変更しました");
+  await expect(treasurer.getByLabel("振込額"), "変更後の残額に入れ替わる").toHaveValue("4000");
+  await act(treasurer, "振込を記録する", "振込を記録しました");
+  await expect(treasurer.getByText("振込済み", { exact: true }).first()).toBeVisible();
+  await treasurer.goto(`/treasury/ledger/${sql(`select id from public.accounting_transactions where expense_request_id = '${id}'`)}`);
+  await treasurer.getByLabel("理由").last().fill("別の人に振り込んだ");
+  await act(treasurer, "取り消す", "取引を取り消しました", "取引を取り消す");
+  expect(sql(`select status, approved_amount from public.expense_requests where id = '${id}'`)).toBe("approved|4000");
+  expect(sql(`select count(*), sum(signed_amount) from public.accounting_transactions where expense_request_id = '${id}'`)).toBe("2|0");
+});
+
+test("自己承認：記録と通知が残り、設定で禁止できる", async () => {
+  await registerBank(treasurer);
+  const first = await applyExpense(treasurer, "600");
+  const second = await applyExpense(treasurer, "610");
+  await treasurer.goto(`/treasury/expenses/${first}`);
+  await act(treasurer, "承認する", "承認しました");
+  await expect(treasurer.getByText("自己承認", { exact: true }).first()).toBeVisible();
+  await admin.goto("/notifications");
+  await expect(admin.getByText("自己承認がありました")).toBeVisible();
+  await admin.goto("/treasury/settings");
+  await admin.getByLabel(/自分の申請を承認することを認める/).uncheck();
+  await act(admin, "保存する", "設定を保存しました");
+  await treasurer.goto(`/treasury/expenses/${second}`);
+  await expect(treasurer.getByText("自分の申請は承認できない設定です。")).toBeVisible();
+  await expect(treasurer.getByRole("button", { name: "承認する" })).toBeDisabled();
+});
+
+test("徴収：編集 → 未払いに戻す → 確認の取消 → 別の依頼を削除", async () => {
+  for (const remit of ["現金で渡す", "まちがい"]) {
+    await treasurer.goto("/treasury/collections/new");
+    await treasurer.getByLabel("送金先").fill(remit);
+    await treasurer.getByLabel("架空 花子").check();
+    await act(treasurer, "作成して通知する", "徴収依頼を作成しました");
+    await treasurer.waitForURL(DETAIL);
+  }
+  await act(treasurer, "削除", "徴収依頼を削除しました", "削除する");
+  const request = sql("select id from public.collection_requests where deleted_at is null");
+  await treasurer.goto(`/treasury/collections/${request}/edit`);
+  await treasurer.getByLabel("1人あたりの金額").fill("800");
+  await act(treasurer, "更新する", "徴収依頼を更新しました");
+
+  const target = sql(`select id from public.collection_members where collection_request_id = '${request}'`);
+  const report = async () => {
+    await member.goto(`/collections/${target}`);
+    await member.getByLabel("支払い方法").selectOption("cash");
+    await act(member, "送金を報告する", "送金を報告しました", "報告する");
+  };
+  await report();
+  await treasurer.goto(`/treasury/collections/${request}`);
+  await treasurer.locator("summary", { hasText: "未払いに戻す" }).click();
+  await treasurer.getByLabel("理由").fill("受け取っていません");
+  await treasurer.getByRole("button", { name: "未払いに戻す" }).click();
+  await toast(treasurer, "未払いに戻しました");
+  await member.reload();
+  await expect(member.getByText("受け取っていません")).toBeVisible();
+  await report();
+  await treasurer.reload();
+  await act(treasurer, "入金を確認した", "入金を確認しました", "記録する");
+  // 取り消すと未払いに戻り、もう一度確認できる
+  await treasurer.goto(`/treasury/ledger/${sql("select id from public.accounting_transactions where source = 'collection'")}`);
+  await treasurer.getByLabel("理由").last().fill("人ちがい");
+  await act(treasurer, "取り消す", "取引を取り消しました", "取引を取り消す");
+  await treasurer.goto(`/treasury/collections/${request}`);
+  await act(treasurer, "入金を確認した", "入金を確認しました", "記録する");
+  expect(sql("select count(*), sum(signed_amount) from public.accounting_transactions where collection_member_id is not null")).toBe("3|800");
+});
+
+test("手動の支出を登録し、領収書を付ける", async () => {
+  await treasurer.goto("/treasury/ledger/new?type=expense");
+  await treasurer.getByLabel("詳細名").fill("会場の使用料");
+  await treasurer.getByLabel("金額（円）").fill("3000");
+  await treasurer.getByRole("button", { name: "登録する" }).click();
+  await treasurer.waitForURL("**/treasury/ledger");
+  await treasurer.getByRole("link", { name: "会場の使用料" }).click();
+  await treasurer.getByLabel("写真・ファイルから選ぶ").setInputFiles({ name: "r.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") });
+  await toast(treasurer, "添付しました");
+  const href = await treasurer.getByRole("link", { name: "添付した領収書を表示する" }).getAttribute("href");
+  expect((await treasurer.request.get(href!)).headers()["content-type"]).toContain("application/pdf");
+  expect((await member.request.get(href!)).status()).toBe(404);
+});
+
+test("お知らせを投稿・編集・削除する", async () => {
+  await treasurer.goto("/treasury/notices/new");
+  await treasurer.getByLabel("タイトル").fill("合宿の連絡");
+  await treasurer.getByLabel("本文").fill("<b>本文</b>です");
+  await act(treasurer, "投稿する", "お知らせを投稿しました");
+  await treasurer.getByRole("link", { name: /合宿の連絡/ }).click();
+  await treasurer.getByLabel("タイトル").fill("合宿の連絡（訂正）");
+  await act(treasurer, "更新する", "お知らせを更新しました");
+  await member.goto("/notices");
+  await member.getByRole("link", { name: /合宿の連絡（訂正）/ }).click();
+  await expect(member.getByText("<b>本文</b>です"), "HTML として解釈されない").toBeVisible();
+  await treasurer.getByRole("link", { name: /合宿の連絡（訂正）/ }).click();
+  await act(treasurer, "削除", "お知らせを削除しました", "削除する");
+  await member.goto("/notices");
+  await expect(member.getByText("合宿の連絡（訂正）")).toHaveCount(0);
+});
+
+test("区分の名前を変えて無効にし、会計年度の開始月を変える", async () => {
+  await admin.goto("/treasury/settings");
+  await admin.locator("summary", { hasText: "SAL" }).click();
+  const open = admin.locator("details[open]");
+  await open.getByLabel("名前").fill("SAL（旧）");
+  await open.getByLabel(/^有効/).uncheck();
+  await open.getByRole("button", { name: "更新する" }).click();
+  await toast(admin, "区分を更新しました");
+  await admin.getByLabel("会計年度の開始月").selectOption("10");
+  await act(admin, "保存する", "設定を保存しました");
+  expect(sql("select public.fiscal_year_start(2026), public.fiscal_year_start(2027)")).toBe("2026-04-01|2027-10-01");
+  await admin.goto("/treasury/ledger/new?type=income");
+  await expect(admin.getByLabel("区分").locator("option", { hasText: "SAL" })).toHaveCount(0);
+});
+
+test("会員：通知先の修正、権限の変更、停止と再開、退会", async () => {
+  await treasurer.goto(`/treasury/members/${ID.member1}`);
+  await treasurer.getByLabel("新しい通知先").fill("new-address@example.com");
+  await act(treasurer, "通知先を変更する", "通知先を変更しました");
+  await member.goto("/mypage");
+  await act(member, "ログイン用アドレスに戻す", "通知先をログイン用アドレスに戻しました", "戻す");
+
+  // 振込待ちの経費がある会員は退会にできない
+  await treasurer.getByRole("button", { name: "退会処理をする" }).click();
+  await confirmDialog(treasurer, "退会処理をする");
+  await expect(treasurer.getByText(/振込待ち/).first()).toBeVisible();
+
+  await admin.goto(`/treasury/members/${ID.member2}`);
+  await admin.getByLabel("権限").selectOption("treasurer");
+  await act(admin, "権限を変更する", "権限を変更しました");
+  await other.goto("/treasury");
+  await expect(other, "任命されたら、まず認証アプリの登録を求める").toHaveURL(/\/mypage\/mfa$/);
+  await admin.getByLabel("権限").selectOption("member");
+  await act(admin, "権限を変更する", "権限を変更しました");
+
+  await registerBank(other);
+  await treasurer.goto(`/treasury/members/${ID.member2}`);
+  await act(treasurer, "利用を停止する", "利用を停止しました");
+  await act(treasurer, "利用を再開する", "利用を再開しました");
+  await act(treasurer, "退会処理をする", "退会処理をしました");
+  expect(sql(`select status, (select count(*) from public.bank_accounts b where b.user_id = p.id) from public.profiles p where id = '${ID.member2}'`)).toBe("withdrawn|0");
+});
+
+test("最後の管理者は、自分の権限を外せない", async () => {
+  await admin.goto("/treasury/members/00000000-0000-4000-8000-000000000004");
+  await admin.getByLabel("権限").selectOption("member");
+  await admin.getByRole("button", { name: "権限を変更する" }).click();
+  await confirmDialog(admin, "権限を変更する");
+  await expect(admin.getByText(/管理者/).filter({ hasText: /最後|1人/ }).first()).toBeVisible();
+});
+
+test("ログアウトすると、戻っても見られない", async () => {
+  await member.goto("/mypage");
+  await member.getByRole("button", { name: "ログアウト" }).click();
+  await member.waitForURL("**/login");
+  await member.goto("/expenses");
+  await expect(member).toHaveURL(/\/login$/);
+});
