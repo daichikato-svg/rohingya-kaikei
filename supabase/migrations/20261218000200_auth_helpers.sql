@@ -164,6 +164,9 @@ begin
     raise exception 'ログイン用アドレスは管理者だけが変更できます';
   end if;
   delete from private.login_email_approvals where user_id = new.id;
+  -- 古い Google アカウントとの紐付けを外す。残すと、変更前のアドレスでもこの会員としてログインできてしまう。
+  -- 新しいアドレスで最初にログインしたときに、Supabase が同じメールの会員へ紐付け直す
+  delete from auth.identities where user_id = new.id and provider = 'google';
   update public.profiles set login_email = lower(new.email), updated_at = now() where id = new.id;
   return new;
 end $$;

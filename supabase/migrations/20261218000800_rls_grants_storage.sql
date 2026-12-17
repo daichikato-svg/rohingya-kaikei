@@ -90,7 +90,7 @@ to authenticated;
 -- サーバー（secret key）だけが使う関数
 grant execute on function
   public.confirm_notify_email_change(text), public.can_add_receipt(uuid, uuid), public.register_receipt(uuid, uuid, text, text, integer, text),
-  public.can_attach_proof(uuid, uuid), public.register_proof(uuid, uuid, text), public.register_manual_receipt(uuid, uuid, text),
+  public.can_attach_proof(uuid, uuid), public.register_proof(uuid, uuid, text), public.register_manual_receipt(uuid, uuid, text), public.is_registered_file(text, text),
   public.claim_emails(integer), public.finish_email(uuid, text, text)
 to service_role;
 

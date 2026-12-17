@@ -210,6 +210,14 @@ begin
   if not found then perform private.fail('領収書はすでに添付されています'); end if;
 end $$;
 
+create function public.is_registered_file(p_kind text, p_path text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select case p_kind
+    when 'receipt' then exists (select 1 from public.expense_receipts where storage_path = p_path)
+    when 'proof' then exists (select 1 from public.collection_members where report_attachment_path = p_path)
+    else exists (select 1 from public.manual_expenses where receipt_path = p_path) end
+$$;
+
 -- 取消・訂正 -----------------------------------------------------------------
 create function private.reverse_txn(p_id uuid, p_reason text, p_actor uuid) returns public.accounting_transactions
 language plpgsql security definer set search_path = '' as $$
