@@ -81,3 +81,15 @@ export async function isMfaFresh(): Promise<boolean> {
   if (!data?.claims) return false;
   return isStampFresh((await cookies()).get(MFA_COOKIE)?.value, stampSubject(data.claims));
 }
+
+/**
+ * 認証コードを確かめる前に呼び、会員ごとの回数（15分で10回）を数える。
+ * Supabase Auth の回数制限は IP ごとで、本番ではすべて同じサーバーから届くため。上限を超えたら案内文を返す
+ */
+export async function noteMfaAttempt(supabase: Awaited<ReturnType<typeof createClient>>): Promise<string | null> {
+  const { error } = await supabase.rpc("note_mfa_attempt");
+  if (!error) return null;
+  if (error.code === "P0001") return error.message;
+  console.error(`rpc note_mfa_attempt failed: ${error.code}`);
+  return "認証コードを確認できませんでした。もう一度お試しください";
+}

@@ -2,7 +2,7 @@
 
 import { cookies } from "next/headers";
 import type { ActionResult } from "@/lib/action-types";
-import { getViewer } from "@/lib/auth";
+import { getViewer, noteMfaAttempt } from "@/lib/auth";
 import { issueStamp, MFA_COOKIE, mfaCookieOptions, stampSubject } from "@/lib/mfa-stamp";
 import { createClient } from "@/lib/supabase/server";
 import { treasuryReturnPath } from "@/lib/treasury-path";
@@ -21,6 +21,8 @@ export async function verifyTotp(form: FormData): Promise<ActionResult> {
   const factor = requested ? factors.find((f) => f.id === requested) : factors.find((f) => f.status === "verified");
   if (!factor) return { ok: false, error: "認証アプリが登録されていません。マイページから登録してください" };
 
+  const limited = await noteMfaAttempt(supabase);
+  if (limited) return { ok: false, error: limited };
   const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code });
   if (error) return { ok: false, error: "コードが違うか、期限が切れています" };
 

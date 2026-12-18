@@ -55,5 +55,36 @@ select lives_ok($$select save_my_bank_account(repeat('B', 60), 1::smallint, '567
 select pg_temp.login('m1');
 select lives_ok($$select save_my_bank_account(repeat('A', 60), 1::smallint, '1234')$$, '回数は会員ごとに数える');
 
+-- 認証コードの確認の回数（#25）：会員ごとに15分で10回まで
+select pg_temp.login('t2');
+select lives_ok($$select note_mfa_attempt() from generate_series(1, 10)$$, '認証コードの確認は10回まで数えられる');
+select throws_ok($$select note_mfa_attempt()$$, '操作の回数が多すぎます。しばらく待ってからやり直してください', '11回目の認証コードの確認は止まる');
+select pg_temp.logout();
+update private.rate_limit_events set created_at = now() - interval '16 minutes' where user_id = pg_temp.uid('t2') and action = 'mfa.verify';
+select pg_temp.login('t2');
+select lives_ok($$select note_mfa_attempt()$$, '15分たてば、また認証コードを確かめられる');
+select pg_temp.login('t1');
+select lives_ok($$select note_mfa_attempt()$$, '認証コードの確認の回数は会員ごとに数える');
+select pg_temp.logout(); set local role anon;
+select throws_ok($$select note_mfa_attempt()$$, '42501', null, '未ログインでは認証コードの回数を数える関数を呼べない');
+reset role;
+
+-- アップロード用URLの発行の回数（#26）：サーバーだけが呼べ、会員ごとに1時間で30回まで
+select pg_temp.login('m2');
+select throws_ok($$select note_upload_request(pg_temp.uid('m2'))$$, '42501', null, '会員はアップロードの回数を数える関数を直接呼べない');
+select pg_temp.logout();
+select lives_ok($$select note_upload_request(pg_temp.uid('m2')) from generate_series(1, 30)$$, 'アップロード用URLは30回まで発行できる');
+select throws_ok($$select note_upload_request(pg_temp.uid('m2'))$$, '操作の回数が多すぎます。しばらく待ってからやり直してください', '31回目のアップロード用URLの発行は止まる');
+select lives_ok($$select note_upload_request(pg_temp.uid('m1'))$$, 'アップロードの回数は会員ごとに数える');
+
+-- 会計担当者による通知先メールの変更でも、形式を DB で確かめる（#27）
+select pg_temp.login('t1', 'aal2');
+select throws_ok($$select set_member_notify_email(pg_temp.uid('m1'), 'a@example.com,b@example.com')$$, 'メールアドレスの形式が正しくありません', 'カンマ区切りの複数の宛先は保存できない');
+select throws_ok($$select set_member_notify_email(pg_temp.uid('m1'), 'not-an-address')$$, 'メールアドレスの形式が正しくありません', '形式の正しくないアドレスは保存できない');
+select lives_ok($$select set_member_notify_email(pg_temp.uid('m1'), ' New@Example.com ')$$, '正しいアドレスは保存できる');
+select is((select notify_email from profiles where id = pg_temp.uid('m1')), 'new@example.com', '前後の空白を除き、小文字で保存する');
+select lives_ok($$select set_member_notify_email(pg_temp.uid('m1'), '')$$, '空欄はログイン用アドレスに戻す');
+select is((select notify_email from profiles where id = pg_temp.uid('m1')), null, '空欄で戻すと通知先は未設定になる');
+
 select * from finish();
 rollback;

@@ -54,6 +54,9 @@ export async function requestUpload(input: z.input<typeof requestSchema>): Promi
       const { error } = await db.rpc("can_attach_proof", { p_actor: viewer.id, p_id: targetId });
       if (error) throw toUserError("can_attach_proof", error);
     }
+    // 登録しないファイルで容量を埋められないよう、発行の回数を会員ごとに数える（権限を確かめたあと）
+    const limit = await db.rpc("note_upload_request", { p_actor: viewer.id });
+    if (limit.error) throw toUserError("note_upload_request", limit.error);
     const path = `${prefix(k, viewer, targetId)}${randomUUID()}.${FILE_TYPES[type]}`;
     const { data, error } = await db.storage.from(buckets[k]).createSignedUploadUrl(path);
     if (error) throw error;
