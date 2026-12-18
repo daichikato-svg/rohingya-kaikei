@@ -47,6 +47,8 @@ select create_manual_entry('expense', pg_temp.cat('manual_expense', '会場費')
 select is(pg_temp.rep('2025-11-01', '2025-11-01', 'cash', 'income_total'), '30000', '手動収入は二重送信でも1回');
 select throws_ok($$select create_manual_entry('income', pg_temp.cat('income', '三田祭'), '売上', '2025-11-20', 31000, null, 'i1')$$,
   'この登録はすでに記録されています。画面を更新して入力し直してください', '同じキーで違う内容の手動収入は拒否');
+select throws_ok($$select create_manual_entry('income', pg_temp.cat('income', '三田祭'), 'チケット売上', '2025-11-20', 30000, null, 'i1')$$,
+  'この登録はすでに記録されています。画面を更新して入力し直してください', '同じキーで名前だけ違う手動収入も拒否');
 select is(pg_temp.rep('2025-12-01', '2025-12-01', 'cash', 'opening_balance'), '130000', '期首残高＝年度期首＋それまでの収支');
 select is(pg_temp.rep('2025-12-01', '2025-12-01', 'cash', 'closing_balance'), '125000', '期末残高');
 select is(pg_temp.rep('2026-04-01', '2026-04-01', 'cash', 'opening_balance'), '125000', '期首残高が未登録の年度は前年度末を引き継ぐ');
@@ -89,7 +91,8 @@ select is(pg_temp.rep('2026-04-01', '2027-03-01', 'cash', 'closing_balance'),
   (pg_temp.rep('2026-04-01', '2027-03-01', 'cash', 'opening_balance')::bigint + pg_temp.rep('2026-04-01', '2027-03-01', 'cash', 'net')::bigint)::text,
   '翌年度の期首残高を登録しても、今年度の期末残高＝期首残高＋純額');
 select is((select x ->> 'balance' from jsonb_array_elements(report_summary('2026-04-01', '2027-03-01', 'cash') -> 'months') x where x ->> 'month' = '2027-03'),
-  pg_temp.rep('2026-04-01', '2027-03-01', 'cash', 'closing_balance'), '今年度の最後の月の残高も期末残高と同じ');
+  (pg_temp.rep('2026-04-01', '2027-03-01', 'cash', 'opening_balance')::bigint + pg_temp.rep('2026-04-01', '2027-03-01', 'cash', 'net')::bigint)::text,
+  '今年度の最後の月の残高も期首残高＋純額');
 select is(pg_temp.rep('2027-04-01', '2027-04-01', 'cash', 'opening_balance'), '999999', '翌年度は登録した期首残高から始まる');
 
 select * from finish();

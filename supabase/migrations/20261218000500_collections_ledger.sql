@@ -179,7 +179,11 @@ begin
   -- 二重送信なら前の登録を返す。同じキーで内容が違うときは、別の登録を黙って捨てないよう失敗にする
   select * into v_prev from public.accounting_transactions where idempotency_key = 'manual:' || p_key;
   if v_prev.id is not null then
-    if v_prev.direction = p_direction and v_prev.amount = p_amount and v_prev.txn_date = p_date and v_prev.category_id = p_category then
+    if v_prev.direction = p_direction and v_prev.amount = p_amount and v_prev.txn_date = p_date and v_prev.category_id = p_category
+       and coalesce(
+         (select title = private.clean(p_title) and note is not distinct from private.clean(p_note) from public.income_records where id = v_prev.income_record_id),
+         (select title = private.clean(p_title) and note is not distinct from private.clean(p_note) from public.manual_expenses where id = v_prev.manual_expense_id),
+         false) then
       return coalesce(v_prev.income_record_id, v_prev.manual_expense_id);
     end if;
     perform private.fail('この登録はすでに記録されています。画面を更新して入力し直してください');
