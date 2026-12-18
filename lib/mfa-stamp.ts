@@ -1,3 +1,4 @@
+import "server-only";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 // 「最後に操作した時刻」を署名付き Cookie で持ち、30分空いたら重要操作の前に TOTP を再入力させる。
