@@ -1,4 +1,4 @@
-import { beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({ rpc: vi.fn(), sendMail: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ rpc: mocks.rpc }) }));
@@ -10,6 +10,7 @@ let queue: ReturnType<typeof row>[][];
 const finished = () => mocks.rpc.mock.calls.filter(([name]) => name === "finish_email").map(([, a]) => [a.p_id, a.p_status, a.p_error]);
 const log = vi.spyOn(console, "error").mockImplementation(() => {});
 
+afterEach(() => vi.unstubAllEnvs());
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.rpc.mockImplementation(async (name: string) => (name === "claim_emails" ? { data: queue.shift() ?? [], error: null } : { error: null }));
@@ -51,5 +52,4 @@ it("本番で APP_BASE_URL が未設定なら、取り出さずに送信待ち�
   await flushOutbox();
   expect(mocks.rpc).not.toHaveBeenCalled();
   expect(log).toHaveBeenCalledWith("outbox flush skipped:", expect.stringContaining("APP_BASE_URL"));
-  vi.unstubAllEnvs();
 });

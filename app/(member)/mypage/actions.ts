@@ -41,6 +41,15 @@ export async function revealMyBankAccount(): Promise<{ ok: true; account: BankAc
 }
 
 export const requestNotifyEmail = defineAction("member", z.object({ email: z.preprocess((v) => String(v ?? "").trim(), z.email("メールアドレスを入力してください").max(254)) }), async (v, viewer) => {
+  // 確認リンクに載せる URL が設定されていなければ、登録もメールもせずに止める。
+  // 「時間をおいて」と案内しても直らないので、会員には連絡先を案内し、原因（変数名だけ）をサーバーの記録に残す
+  let baseUrl: string;
+  try {
+    baseUrl = appBaseUrl();
+  } catch (e) {
+    console.error("notify email skipped:", e instanceof Error ? e.message : "unknown");
+    throw new UserError("メールの設定に問題があるため、今は変更できません。会計担当者に連絡してください");
+  }
   const token = randomBytes(32).toString("base64url");
   // トークンは会員が直接決められないよう、サーバーの鍵で登録する（会員は自分で関数を呼べない）
   const { error } = await createAdminClient().rpc("request_notify_email_change", {
@@ -49,8 +58,7 @@ export const requestNotifyEmail = defineAction("member", z.object({ email: z.pre
     p_token_hash: createHash("sha256").update(token).digest("hex"),
   });
   if (error) throw toUserError("request_notify_email_change", error);
-  // 設定漏れは「時間をおいて」と案内せず、サーバーの記録に残す（下の try の外で呼ぶ）
-  const link = `${appBaseUrl()}/notify-email?token=${token}`;
+  const link = `${baseUrl}/notify-email?token=${token}`;
   let result: "sent" | "skipped";
   try {
     // トークンをDBに残さないため、送信待ちの表を通さずに直接送る
