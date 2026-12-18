@@ -43,3 +43,13 @@ it("DBにつながらなくても、元の操作は失敗させない", async ()
   await expect(flushOutbox()).resolves.toBeUndefined();
   expect(log).toHaveBeenCalledOnce();
 });
+
+it("本番で APP_BASE_URL が未設定なら、取り出さずに送信待ちのまま残す", async () => {
+  vi.stubEnv("APP_ENV", "production");
+  vi.stubEnv("APP_BASE_URL", "");
+  queue = [[row("a")]];
+  await flushOutbox();
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  expect(log).toHaveBeenCalledWith("outbox flush skipped:", expect.stringContaining("APP_BASE_URL"));
+  vi.unstubAllEnvs();
+});

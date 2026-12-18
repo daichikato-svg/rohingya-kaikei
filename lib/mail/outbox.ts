@@ -1,5 +1,6 @@
 import "server-only";
 import { z } from "zod";
+import { appBaseUrl } from "@/lib/env";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { sendMail } from "./send";
 import { renderMail } from "./templates";
@@ -12,6 +13,14 @@ const payload = z.object({ name: z.string(), title: z.string(), body: z.string()
  */
 export async function flushOutbox() {
   const deadline = Date.now() + 40_000;
+  try {
+    // 本番で APP_BASE_URL が未設定のまま取り出すと、送れないまま試行回数を使い切って全部「失敗」になる。
+    // 設定されるまで送信待ちのまま残す
+    appBaseUrl();
+  } catch (e) {
+    console.error("outbox flush skipped:", e instanceof Error ? e.message : "unknown");
+    return;
+  }
   const db = createAdminClient();
   const failed = new Set<string>();
   try {

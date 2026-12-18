@@ -36,7 +36,8 @@ export default async function TreasuryExpensesPage({ searchParams }: { searchPar
   if (isMonth(q.month)) query = query.gte("used_on", `${q.month}-01`).lt("used_on", `${addMonths(q.month, 1)}-01`);
   const [result, types] = await Promise.all([
     // 出し直した申請も上に来るよう最後に提出した日時で並べ、同じ日時でもページをまたいで重複しないよう id でも並べる
-    query.order("last_submitted_at", { ascending: false }).order("id").range(...pageRange(page)),
+    // 一度も提出していない申請（会計担当者が自分の下書きを取り下げたものなど）は詳細を開けないので出さない
+    query.not("submitted_at", "is", null).order("last_submitted_at", { ascending: false }).order("id").range(...pageRange(page)),
     supabase.from("categories").select("id, name").eq("kind", "expense_type").order("sort_order"),
   ]);
   const all = must(result);

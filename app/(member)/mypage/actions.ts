@@ -49,13 +49,15 @@ export const requestNotifyEmail = defineAction("member", z.object({ email: z.pre
     p_token_hash: createHash("sha256").update(token).digest("hex"),
   });
   if (error) throw toUserError("request_notify_email_change", error);
+  // 設定漏れは「時間をおいて」と案内せず、サーバーの記録に残す（下の try の外で呼ぶ）
+  const link = `${appBaseUrl()}/notify-email?token=${token}`;
   let result: "sent" | "skipped";
   try {
     // トークンをDBに残さないため、送信待ちの表を通さずに直接送る
     result = await sendMail({
       to: v.email,
       subject: "【会計局】通知先メールの確認",
-      text: `このアドレスで会計局の通知を受け取るには、24時間以内に次のリンクを開いて確認してください。\n\n${appBaseUrl()}/notify-email?token=${token}\n\n心当たりがない場合は、このメールを無視してください。`,
+      text: `このアドレスで会計局の通知を受け取るには、24時間以内に次のリンクを開いて確認してください。\n\n${link}\n\n心当たりがない場合は、このメールを無視してください。`,
     });
   } catch {
     throw new UserError("確認メールを送れませんでした。時間をおいてお試しください");

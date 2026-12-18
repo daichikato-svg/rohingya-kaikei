@@ -177,6 +177,8 @@ test("徴収：編集 → 未払いに戻す → 確認の取消 → 別の依�
     await treasurer.waitForURL(DETAIL);
   }
   await act(treasurer, "削除", "徴収依頼を削除しました", "削除する");
+  // 削除後の一覧への移動を待つ（待たずに次の画面を開くと、WebKit ではその移動に割り込まれる）
+  await treasurer.waitForURL("**/treasury/collections");
   const request = sql("select id from public.collection_requests where deleted_at is null");
   await treasurer.goto(`/treasury/collections/${request}/edit`);
   await treasurer.getByLabel("1人あたりの金額").fill("800");
