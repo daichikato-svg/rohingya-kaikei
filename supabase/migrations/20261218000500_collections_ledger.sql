@@ -173,11 +173,17 @@ end $$;
 -- 手動の収入・支出 -----------------------------------------------------------
 create function public.create_manual_entry(p_direction public.txn_direction, p_category uuid, p_title text, p_date date, p_amount integer, p_note text, p_key text)
 returns uuid language plpgsql security definer set search_path = '' as $$
-declare v_uid uuid := private.require_treasurer(); v_id uuid;
+declare v_uid uuid := private.require_treasurer(); v_id uuid; v_prev public.accounting_transactions;
 begin
   perform pg_advisory_xact_lock(hashtextextended(p_key, 2));
-  select coalesce(income_record_id, manual_expense_id) into v_id from public.accounting_transactions where idempotency_key = 'manual:' || p_key;
-  if v_id is not null then return v_id; end if;
+  -- 二重送信なら前の登録を返す。同じキーで内容が違うときは、別の登録を黙って捨てないよう失敗にする
+  select * into v_prev from public.accounting_transactions where idempotency_key = 'manual:' || p_key;
+  if v_prev.id is not null then
+    if v_prev.direction = p_direction and v_prev.amount = p_amount and v_prev.txn_date = p_date and v_prev.category_id = p_category then
+      return coalesce(v_prev.income_record_id, v_prev.manual_expense_id);
+    end if;
+    perform private.fail('この登録はすでに記録されています。画面を更新して入力し直してください');
+  end if;
   perform private.require_category(p_category, case p_direction when 'income' then 'income'::public.category_kind else 'manual_expense' end);
   if private.clean(p_title) is null then perform private.fail('詳細名を入力してください'); end if;
   if p_amount is null or p_amount <= 0 then perform private.fail('金額を入力してください'); end if;
@@ -246,7 +252,11 @@ language plpgsql security definer set search_path = '' as $$
 declare v_uid uuid := private.require_treasurer(); v_reason text := private.require_reason(p_reason); t public.accounting_transactions; v_user uuid;
 begin
   t := private.reverse_txn(p_id, v_reason, v_uid);
-  if t.expense_request_id is not null then perform private.refresh_expense_status(t.expense_request_id, v_uid, '振込の取消：' || left(v_reason, 480)); end if;
+  if t.expense_request_id is not null then
+    perform private.refresh_expense_status(t.expense_request_id, v_uid, '振込の取消：' || left(v_reason, 480));
+    perform private.notify((select applicant_id from public.expense_requests where id = t.expense_request_id), 'expense_payment_changed',
+      '経費の振込の記録が取り消されました', '経費の振込の記録が取り消されました。申請の詳細で振込額を確認してください。', '/expenses/' || t.expense_request_id, true);
+  end if;
   if t.collection_member_id is not null then
     update public.collection_members set status = 'unpaid', confirmed_at = null, confirmed_by = null, returned_reason = v_reason
       where id = t.collection_member_id returning user_id into v_user;
@@ -271,7 +281,11 @@ begin
     expense_request_id, expense_payment_id, collection_request_id, collection_member_id, generation, reverses_id, reason, idempotency_key, created_by)
   values (t.direction, p_amount, t.txn_date, t.activity_date, 'correction', t.category_id, t.income_record_id, t.manual_expense_id,
     t.expense_request_id, t.expense_payment_id, t.collection_request_id, t.collection_member_id, t.generation, t.id, v_reason, 'correction:' || t.id, v_uid);
-  if t.expense_request_id is not null then perform private.refresh_expense_status(t.expense_request_id, v_uid, '振込の訂正：' || left(v_reason, 480)); end if;
+  if t.expense_request_id is not null then
+    perform private.refresh_expense_status(t.expense_request_id, v_uid, '振込の訂正：' || left(v_reason, 480));
+    perform private.notify((select applicant_id from public.expense_requests where id = t.expense_request_id), 'expense_payment_changed',
+      '経費の振込額が訂正されました', '経費の振込の記録が訂正されました。申請の詳細で振込額を確認してください。', '/expenses/' || t.expense_request_id, true);
+  end if;
   perform private.write_audit_log(v_uid, 'ledger.correct', 'accounting_transactions', p_id::text,
     jsonb_build_object('amount', t.amount, 'date', t.txn_date), jsonb_build_object('amount', p_amount, 'reason', v_reason));
 end $$;

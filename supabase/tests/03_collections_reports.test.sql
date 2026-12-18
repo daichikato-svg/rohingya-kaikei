@@ -45,6 +45,8 @@ select create_manual_entry('income', pg_temp.cat('income', '三田祭'), '売上
 select create_manual_entry('income', pg_temp.cat('income', '三田祭'), '売上', '2025-11-20', 30000, null, 'i1');
 select create_manual_entry('expense', pg_temp.cat('manual_expense', '会場費'), '教室', '2025-12-01', 5000, null, 'x1');
 select is(pg_temp.rep('2025-11-01', '2025-11-01', 'cash', 'income_total'), '30000', '手動収入は二重送信でも1回');
+select throws_ok($$select create_manual_entry('income', pg_temp.cat('income', '三田祭'), '売上', '2025-11-20', 31000, null, 'i1')$$,
+  'この登録はすでに記録されています。画面を更新して入力し直してください', '同じキーで違う内容の手動収入は拒否');
 select is(pg_temp.rep('2025-12-01', '2025-12-01', 'cash', 'opening_balance'), '130000', '期首残高＝年度期首＋それまでの収支');
 select is(pg_temp.rep('2025-12-01', '2025-12-01', 'cash', 'closing_balance'), '125000', '期末残高');
 select is(pg_temp.rep('2026-04-01', '2026-04-01', 'cash', 'opening_balance'), '125000', '期首残高が未登録の年度は前年度末を引き継ぐ');

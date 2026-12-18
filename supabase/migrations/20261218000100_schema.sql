@@ -111,8 +111,8 @@ create table public.expense_requests (
   used_on date,
   project_name text check (char_length(project_name) <= 100),
   content text check (char_length(content) <= 500),
-  requested_amount integer check (requested_amount > 0),
-  approved_amount integer check (approved_amount > 0),
+  requested_amount integer check (requested_amount between 1 and 99999999),
+  approved_amount integer check (approved_amount between 1 and 99999999),
   note text check (char_length(note) <= 1000),
   status public.expense_status not null default 'draft',
   is_overdue boolean not null default false,
@@ -178,7 +178,7 @@ create table public.expense_payments (
   id uuid primary key default gen_random_uuid(),
   request_id uuid not null references public.expense_requests (id),
   paid_on date not null,
-  amount integer not null check (amount > 0),
+  amount integer not null check (amount between 1 and 99999999),
   recorded_by uuid not null references public.profiles (id),
   idempotency_key text not null unique,
   created_at timestamptz not null default now()
@@ -190,7 +190,7 @@ create table public.collection_requests (
   id uuid primary key default gen_random_uuid(),
   purpose_id uuid not null references public.categories (id),
   activity_date date not null,
-  amount_per_person integer not null check (amount_per_person > 0),
+  amount_per_person integer not null check (amount_per_person between 1 and 99999999),
   remit_to text not null check (char_length(remit_to) between 1 and 500),
   note text check (char_length(note) <= 1000),
   idempotency_key text not null unique,
@@ -226,7 +226,7 @@ create table public.income_records (
   category_id uuid not null references public.categories (id),
   title text not null check (char_length(title) between 1 and 100),
   received_on date not null,
-  amount integer not null check (amount > 0),
+  amount integer not null check (amount between 1 and 99999999),
   note text check (char_length(note) <= 1000),
   created_by uuid not null references public.profiles (id),
   created_at timestamptz not null default now()
@@ -237,7 +237,7 @@ create table public.manual_expenses (
   category_id uuid not null references public.categories (id),
   title text not null check (char_length(title) between 1 and 100),
   paid_on date not null,
-  amount integer not null check (amount > 0),
+  amount integer not null check (amount between 1 and 99999999),
   note text check (char_length(note) <= 1000),
   receipt_path text unique,
   receipt_purged_at timestamptz,
@@ -247,7 +247,7 @@ create table public.manual_expenses (
 
 create table public.opening_balances (
   fiscal_year integer primary key check (fiscal_year between 2000 and 2200),
-  amount integer not null check (amount >= 0),
+  amount integer not null check (amount between 0 and 999999999),
   note text check (char_length(note) <= 500),
   set_by uuid not null references public.profiles (id),
   set_at timestamptz not null default now()
@@ -256,7 +256,7 @@ create table public.opening_balances (
 create table public.accounting_transactions (
   id uuid primary key default gen_random_uuid(),
   direction public.txn_direction not null,
-  amount integer not null check (amount > 0),
+  amount integer not null check (amount between 1 and 99999999),
   -- 取消（reversal）は元の取引と同じ direction で記録し、集計ではマイナスとして数える
   signed_amount integer not null generated always as (case when source = 'reversal' then -amount else amount end) stored,
   txn_date date not null,

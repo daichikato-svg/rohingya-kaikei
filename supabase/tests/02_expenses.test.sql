@@ -65,6 +65,11 @@ select is(pg_temp.st('a') || pg_temp.sum_exp(), 'approved6002', '訂正すると
 select throws_ok($$select correct_transaction((select id from accounting_transactions where source = 'correction'), 99999, 'x')$$, '振込額の合計が承認額を超えます', '訂正でも承認額を超えられない');
 select reverse_transaction((select id from accounting_transactions where source = 'correction'), '誤り');
 select is(pg_temp.sum_exp(), 2::bigint, '訂正後の取引も取り消せる');
+select pg_temp.logout();
+select set_eq($$select title from notifications where type = 'expense_payment_changed' and user_id = pg_temp.uid('m1')$$,
+  array['経費の振込額が訂正されました', '経費の振込の記録が取り消されました'], '振込の訂正・取消を申請者に知らせる');
+select is((select count(*)::int from email_outbox where template = 'expense_payment_changed'), 2, '振込の訂正・取消はメールでも知らせる');
+select pg_temp.login('t1', 'aal2');
 
 -- 自己承認
 select save_my_bank_account(repeat('A', 60), 1::smallint, '9999');
