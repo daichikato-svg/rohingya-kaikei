@@ -71,7 +71,7 @@ grant execute on function
   public.is_active_member(), public.has_aal2(), public.is_treasurer(), public.is_admin(), public.can_treasury(),
   public.is_my_collection(uuid), public.is_live_collection(uuid), public.is_my_expense(uuid), public.is_submitted_expense(uuid),
   public.log_login(), public.update_my_profile(text, text, text), public.save_my_bank_account(text, smallint, text), public.reveal_bank_account(uuid),
-  public.request_notify_email_change(text, text), public.reset_my_notify_email(), public.set_member_notify_email(uuid, text),
+  public.reset_my_notify_email(), public.set_member_notify_email(uuid, text),
   public.set_member_role(uuid, public.app_role), public.set_member_status(uuid, public.member_status), public.approve_login_email_change(uuid, text),
   public.fiscal_year_start(integer), public.fiscal_year_end(integer), public.fiscal_year_of(date),
   public.update_settings(boolean, smallint), public.save_category(uuid, public.category_kind, text, boolean, boolean), public.set_opening_balance(integer, integer, text),
@@ -89,7 +89,7 @@ to authenticated;
 
 -- サーバー（secret key）だけが使う関数
 grant execute on function
-  public.confirm_notify_email_change(text), public.can_add_receipt(uuid, uuid), public.register_receipt(uuid, uuid, text, text, integer, text),
+  public.request_notify_email_change(uuid, text, text), public.confirm_notify_email_change(text), public.can_add_receipt(uuid, uuid), public.register_receipt(uuid, uuid, text, text, integer, text),
   public.can_attach_proof(uuid, uuid), public.register_proof(uuid, uuid, text), public.register_manual_receipt(uuid, uuid, text), public.is_registered_file(text, text),
   public.claim_emails(integer), public.finish_email(uuid, text, text)
 to service_role;
@@ -105,4 +105,8 @@ insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_typ
 
 create policy "kaikei: read own or treasury" on storage.objects for select to authenticated using (
   (bucket_id in ('receipts', 'payment-proofs') and (storage.foldername(name))[1] = (select auth.uid())::text and (select public.is_active_member()))
-  or (bucket_id in ('receipts', 'payment-proofs', 'manual-receipts') and (select public.can_treasury())));
+  or (bucket_id in ('payment-proofs', 'manual-receipts') and (select public.can_treasury()))
+  -- 領収書は、提出された申請のものだけ（下書きは会計担当者に見せない。表の RLS と同じ）
+  or (bucket_id = 'receipts' and (select public.can_treasury()) and case
+        when (storage.foldername(name))[2] ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        then public.is_submitted_expense(((storage.foldername(name))[2])::uuid) else false end));

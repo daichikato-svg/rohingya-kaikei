@@ -40,15 +40,20 @@ begin
 end $$;
 
 -- 送信待ちメールを取り出す。同時に動いても同じメールを2回送らない。10分以上「送信中」のものは拾い直す
+-- 5回目の送信中に処理が止まったものは、拾い直さずに「失敗」にする（「送信中」のまま残り続けないように）
 create function public.claim_emails(p_limit integer) returns setof public.email_outbox
-language sql security definer set search_path = '' as $$
-  update public.email_outbox o set status = 'sending', claimed_at = now(), attempts = o.attempts + 1
-  where o.id in (
-    select id from public.email_outbox
-    where (status = 'pending' or (status = 'sending' and claimed_at < now() - interval '10 minutes')) and attempts < 5
-    order by created_at limit p_limit for update skip locked)
-  returning o.*
-$$;
+language plpgsql security definer set search_path = '' as $$
+begin
+  update public.email_outbox set status = 'failed', last_error = coalesce(last_error, '送信中に処理が止まりました')
+  where status = 'sending' and claimed_at < now() - interval '10 minutes' and attempts >= 5;
+  return query
+    update public.email_outbox o set status = 'sending', claimed_at = now(), attempts = o.attempts + 1
+    where o.id in (
+      select id from public.email_outbox
+      where (status = 'pending' or (status = 'sending' and claimed_at < now() - interval '10 minutes')) and attempts < 5
+      order by created_at limit p_limit for update skip locked)
+    returning o.*;
+end $$;
 
 create function public.finish_email(p_id uuid, p_status text, p_error text) returns void
 language sql security definer set search_path = '' as $$

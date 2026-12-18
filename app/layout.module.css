@@ -4,6 +4,6 @@
   @apply flex min-h-dvh flex-col antialiased;
 }
 .devBanner {
-  @apply bg-warning px-4 pb-1 text-center text-xs font-bold text-white;
+  @apply bg-warning px-4 pb-1 text-center text-xs font-bold text-primary-foreground;
   padding-top: calc(env(safe-area-inset-top) + 0.25rem);
 }

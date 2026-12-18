@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { enrollMfa, openAs, resetDb, sql } from "./helpers";
+import { enrollMfa, openAs, resetDb, sql, thisFiscalYear } from "./helpers";
 
 // flow.spec.ts で通らない操作（修正・取り下げ・取消・削除・権限・設定など）を、すべて画面から行う
 test.describe.configure({ mode: "serial" });
@@ -212,8 +212,9 @@ test("手動の支出を登録し、領収書を付ける", async () => {
   await treasurer.getByLabel("詳細名").fill("会場の使用料");
   await treasurer.getByLabel("金額（円）").fill("3000");
   await treasurer.getByRole("button", { name: "登録する" }).click();
-  await treasurer.waitForURL("**/treasury/ledger");
-  await treasurer.getByRole("link", { name: "会場の使用料" }).click();
+  // 登録するとその支出の詳細画面が開き、そのまま領収書を添付できる
+  await treasurer.waitForURL(/\/treasury\/ledger\/[0-9a-f-]{36}$/);
+  await expect(treasurer.getByText("会場の使用料").first()).toBeVisible();
   await treasurer.getByLabel("写真・ファイルから選ぶ").setInputFiles({ name: "r.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4\n%%EOF\n") });
   await toast(treasurer, "添付しました");
   const href = await treasurer.getByRole("link", { name: "添付した領収書を表示する" }).getAttribute("href");
@@ -248,7 +249,9 @@ test("区分の名前を変えて無効にし、会計年度の開始月を変�
   await toast(admin, "区分を更新しました");
   await admin.getByLabel("会計年度の開始月").selectOption("10");
   await act(admin, "保存する", "設定を保存しました");
-  expect(sql("select public.fiscal_year_start(2026), public.fiscal_year_start(2027)")).toBe("2026-04-01|2027-10-01");
+  // 開始月の変更は、今の年度の次の年度から適用される
+  const fy = thisFiscalYear();
+  expect(sql(`select public.fiscal_year_start(${fy}), public.fiscal_year_start(${fy + 1})`)).toBe(`${fy}-04-01|${fy + 1}-10-01`);
   await admin.goto("/treasury/ledger/new?type=income");
   await expect(admin.getByLabel("区分").locator("option", { hasText: "SAL" })).toHaveCount(0);
 });

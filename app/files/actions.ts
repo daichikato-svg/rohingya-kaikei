@@ -12,18 +12,25 @@ const kind = z.enum(["receipt", "proof", "manual"]);
 const buckets = { receipt: "receipts", proof: "payment-proofs", manual: "manual-receipts" } as const;
 type Kind = z.infer<typeof kind>;
 
+/** 認証コードの入力が必要なとき。画面では入力欄を開いて、やり直せるようにする */
+class MfaRequired extends Error {}
+
 async function currentViewer(k: Kind): Promise<Viewer> {
   const viewer = await getViewer();
   if (!viewer || viewer === "blocked") throw new UserError("ログインし直してください");
-  if (k === "manual" && (!viewer.isTreasurer || !viewer.aal2 || !(await isMfaFresh()))) {
-    throw new UserError("会計担当者の認証が必要です。画面を更新してやり直してください");
+  if (k === "manual") {
+    if (!viewer.isTreasurer) throw new UserError("会計担当者だけが添付できます");
+    if (!viewer.aal2 || !(await isMfaFresh())) throw new MfaRequired();
   }
   return viewer;
 }
 const prefix = (k: Kind, viewer: Viewer, targetId: string) => (k === "manual" ? `${targetId}/` : `${viewer.id}/${targetId}/`);
 
-type Fail = { ok: false; error: string };
-const fail = (e: unknown): Fail => ({ ok: false, error: e instanceof UserError ? e.message : "アップロードに失敗しました" });
+type Fail = { ok: false; error: string; needMfa?: boolean };
+const fail = (e: unknown): Fail =>
+  e instanceof MfaRequired
+    ? { ok: false, needMfa: true, error: "認証コードを入力してください" }
+    : { ok: false, error: e instanceof UserError ? e.message : "アップロードに失敗しました" };
 
 const requestSchema = z.object({
   kind,
@@ -59,7 +66,8 @@ export async function requestUpload(input: z.input<typeof requestSchema>): Promi
 const completeSchema = z.object({ kind, targetId: z.uuid(), path: z.string().max(200), name: z.string().max(255) });
 
 /** 保存されたファイルの中身を検証し、問題なければ申請に登録する。問題があればファイルを消す */
-export async function completeUpload(input: z.input<typeof completeSchema>): Promise<{ ok: true } | Fail> {
+/** 経費の領収書のときは、登録した領収書を返す（画面の一覧にすぐ足すため） */
+export async function completeUpload(input: z.input<typeof completeSchema>): Promise<{ ok: true; receipt?: { id: string; name: string } } | Fail> {
   try {
     const { kind: k, targetId, path, name } = completeSchema.parse(input);
     const viewer = await currentViewer(k);
@@ -69,14 +77,17 @@ export async function completeUpload(input: z.input<typeof completeSchema>): Pro
     const { data: file, error } = await bucket.download(path);
     if (error) throw new UserError("ファイルが見つかりません。もう一度お試しください");
 
+    let receipt: { id: string; name: string } | undefined;
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       const type = sniffType(bytes);
       if (!type || !path.endsWith(`.${FILE_TYPES[type]}`)) throw new UserError("画像（JPEG・PNG・WebP）か PDF を選んでください");
       if (bytes.length > MAX_FILE_BYTES) throw new UserError("ファイルは1つ5MBまでです");
       if (k === "receipt") {
-        const r = await db.rpc("register_receipt", { p_actor: viewer.id, p_request: targetId, p_path: path, p_mime: type, p_size: bytes.length, p_name: safeFileName(name, type) });
+        const fileName = safeFileName(name, type);
+        const r = await db.rpc("register_receipt", { p_actor: viewer.id, p_request: targetId, p_path: path, p_mime: type, p_size: bytes.length, p_name: fileName });
         if (r.error) throw toUserError("register_receipt", r.error);
+        receipt = { id: r.data, name: fileName };
       } else if (k === "proof") {
         const r = await db.rpc("register_proof", { p_actor: viewer.id, p_id: targetId, p_path: path });
         if (r.error) throw toUserError("register_proof", r.error);
@@ -91,7 +102,7 @@ export async function completeUpload(input: z.input<typeof completeSchema>): Pro
       throw e;
     }
     revalidatePath("/", "layout");
-    return { ok: true };
+    return { ok: true, receipt };
   } catch (e) {
     return fail(e);
   }

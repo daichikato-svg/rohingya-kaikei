@@ -10,7 +10,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (isUuid(id) && !request.headers.has("next-router-prefetch")) {
     const supabase = await createClient();
     const { data } = await supabase.from("notifications").select("link").eq("id", id).maybeSingle();
-    if (data?.link.startsWith("/")) {
+    // サイト内のパスだけに移動する（"//" や "/\\" で始まると別のサイトに移動できてしまうため）
+    if (data && /^\/(?![/\\])/.test(data.link)) {
       link = data.link;
       await supabase.rpc("mark_notifications_read", { p_id: id });
     }

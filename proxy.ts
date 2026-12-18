@@ -1,7 +1,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseKey, supabaseUrl } from "@/lib/env";
-import { isStampFresh, issueStamp, MFA_COOKIE, mfaCookieOptions, stampSubject } from "@/lib/mfa-stamp";
+import { TREASURY_PATH_HEADER } from "@/lib/treasury-path";
+import { authCookieOptions, isStampFresh, issueStamp, MFA_COOKIE, mfaCookieOptions, stampSubject } from "@/lib/mfa-stamp";
 
 function contentSecurityPolicy(nonce: string) {
   const dev = process.env.NODE_ENV === "development";
@@ -29,6 +30,7 @@ export async function proxy(request: NextRequest) {
   const passHeaders: Record<string, string> = {};
 
   const supabase = createServerClient(supabaseUrl(), supabaseKey(), {
+    cookieOptions: authCookieOptions,
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll(list, headers) {
@@ -51,6 +53,8 @@ export async function proxy(request: NextRequest) {
 
   const headers = new Headers(request.headers);
   headers.set("x-nonce", nonce);
+  // 認証コードの入力後に元の画面へ戻すため（ブラウザから送られた同名のヘッダーは上書きする）
+  headers.set(TREASURY_PATH_HEADER, request.nextUrl.pathname + request.nextUrl.search);
   headers.set("Content-Security-Policy", csp);
   const response = NextResponse.next({ request: { headers } });
   response.headers.set("Content-Security-Policy", csp);

@@ -73,5 +73,13 @@ select is((select (y ->> 'income') || '/' || (y ->> 'expense') from jsonb_array_
 select is((select sum((x ->> 'amount')::int)::text from jsonb_array_elements(report_summary('2025-04-01', '2026-03-01', 'cash') -> 'expense_by_category') x), pg_temp.rep('2025-04-01', '2026-03-01', 'cash', 'expense_total'), '内訳の合計が総額と一致');
 select is((select sum((x ->> 'paid')::int)::text from jsonb_array_elements(report_details('2025-04-01', '2026-03-01', 'cash') -> 'by_member') x), pg_temp.rep('2025-04-01', '2026-03-01', 'cash', 'request_expense'), '会員別の合計が経費の支出と一致');
 
+-- 期首残高を登録した年度をまたいでも、期末残高は最後の月の残高と同じ
+select set_opening_balance(2026, 50000, '監査で確定');
+select create_manual_entry('income', pg_temp.cat('income', '三田祭'), '売上', '2026-04-20', 1000, null, 'i2');
+select is(pg_temp.rep('2025-04-01', '2026-05-01', 'cash', 'closing_balance'),
+  (select x ->> 'balance' from jsonb_array_elements(report_summary('2025-04-01', '2026-05-01', 'cash') -> 'months') x where x ->> 'month' = '2026-05'),
+  '年度をまたいだ期末残高が最後の月の残高と一致');
+select is(pg_temp.rep('2025-04-01', '2026-05-01', 'cash', 'closing_balance'), '51000', '年度をまたいだ期末残高は登録した期首残高から数える');
+
 select * from finish();
 rollback;

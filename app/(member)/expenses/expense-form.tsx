@@ -76,8 +76,10 @@ export function ExpenseForm({ types, initial, today, deadlineMonths, hasBank }: 
         const queue = [...files];
         for (let i = 0; i < queue.length; i++) {
           setProgress(`画像を送信中…（${i + 1}/${queue.length}）`);
-          await uploadFile("receipt", savedId.current, queue[i]);
+          const added = await uploadFile("receipt", savedId.current, queue[i]);
+          // 途中で失敗しても、送れた分は登録済みの一覧に移す（消えたり、枚数の上限を超えたりしないように）
           setFiles((rest) => rest.filter((f) => f !== queue[i]));
+          if (added) setReceipts((r) => [...r, added]);
         }
         if (submit) {
           setProgress("申請中…");

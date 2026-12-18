@@ -71,3 +71,13 @@ it("許可されない・保存に失敗・検証で拒否のときは、理由�
   mocks.requestUpload.mockResolvedValue({ ok: false, error: "5枚までです" });
   await expect(uploadFile("receipt", "r1", image())).rejects.toThrow("5枚までです");
 });
+it("認証コードが必要なときは、入力欄を開けるように専用のエラーにする", async () => {
+  const { MfaRequiredError } = await import("@/lib/upload-client");
+  mocks.requestUpload.mockResolvedValueOnce({ ok: false, needMfa: true, error: "認証コードを入力してください" });
+  await expect(uploadFile("manual", "t1", image())).rejects.toBeInstanceOf(MfaRequiredError);
+  expect(mocks.fetch).not.toHaveBeenCalled();
+  mocks.requestUpload.mockResolvedValueOnce({ ok: false, error: "保存先が正しくありません" });
+  const err = await uploadFile("manual", "t1", image()).catch((e: unknown) => e);
+  expect(err).not.toBeInstanceOf(MfaRequiredError);
+  expect((err as Error).message).toBe("保存先が正しくありません");
+});

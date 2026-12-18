@@ -21,8 +21,9 @@ export default async function NotificationsPage() {
       <Card>
         {rows.length ? (
           <List>
+            {/* 開いたときに既読にする処理なので、先読みした結果を使い回させない */}
             {rows.map((n) => (
-              <ListLink key={n.id} href={`/notifications/${n.id}`} unread={!n.read_at} title={n.title} meta={<>{n.body}<br />{dateTimeText(n.created_at)}{!n.read_at && "・未読"}</>} />
+              <ListLink key={n.id} href={`/notifications/${n.id}`} prefetch={false} unread={!n.read_at} title={n.title} meta={<>{n.body}<br />{dateTimeText(n.created_at)}{!n.read_at && "・未読"}</>} />
             ))}
           </List>
         ) : (

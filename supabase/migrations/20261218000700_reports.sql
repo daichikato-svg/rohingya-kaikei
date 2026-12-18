@@ -44,11 +44,12 @@ language plpgsql stable security definer set search_path = '' as $$
 declare
   v_from date := date_trunc('month', p_from_month)::date;
   v_to date := (date_trunc('month', p_to_month) + interval '1 month - 1 day')::date;
-  v jsonb; v_req jsonb; v_open bigint; v_reg boolean; v_cash_net bigint;
+  v jsonb; v_req jsonb; v_open bigint; v_reg boolean; v_close bigint;
 begin
   perform private.assert_report_args(v_from, v_to, p_basis);
   select b.balance, b.registered into v_open, v_reg from private.balance_before(v_from) b;
-  select coalesce(sum(case direction when 'income' then amount else -amount end), 0) into v_cash_net from private.report_entries(v_from, v_to, 'cash');
+  -- 期間の途中で期首残高が登録された年度に入っても、月ごとの残高と同じ値になるように、期間の翌日時点で計算する
+  select b.balance into v_close from private.balance_before(v_to + 1) b;
 
   with e as materialized (select * from private.report_entries(v_from, v_to, p_basis)),
   months as (
@@ -88,7 +89,7 @@ begin
   return v || v_req || jsonb_build_object(
     'from', v_from, 'to', v_to, 'basis', p_basis,
     'net', (v ->> 'income_total')::bigint - (v ->> 'expense_total')::bigint,
-    'opening_balance', v_open, 'opening_registered', v_reg, 'closing_balance', v_open + v_cash_net);
+    'opening_balance', v_open, 'opening_registered', v_reg, 'closing_balance', v_close);
 end $$;
 
 -- 年度ごとの収入・支出（グラフ用）。report_summary と同じ明細から計算する

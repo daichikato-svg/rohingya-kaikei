@@ -37,14 +37,22 @@ begin
 end $$;
 
 -- 通知先メール ---------------------------------------------------------------
-create function public.request_notify_email_change(p_email text, p_token_hash text) returns void
+-- サーバー（secret key）だけが呼ぶ。会員が自分で決めたトークンを登録して、メールを受け取らずに確認できないようにするため
+create function public.request_notify_email_change(p_actor uuid, p_email text, p_token_hash text) returns void
 language plpgsql security definer set search_path = '' as $$
-declare v_uid uuid := private.require_member();
+declare v_email text := lower(btrim(p_email));
 begin
-  perform private.enforce_rate_limit(v_uid, 'notify_email', 5);
-  delete from public.notify_email_changes where user_id = v_uid and confirmed_at is null;
+  if not exists (select 1 from public.profiles where id = p_actor and status = 'active') then
+    raise exception '利用できる会員ではありません' using errcode = '42501';
+  end if;
+  if v_email is null or length(v_email) > 254 or v_email !~ '^[^@[:space:],;<>]+@[^@[:space:],;<>]+\.[^@[:space:],;<>]+$' then
+    perform private.fail('メールアドレスの形式が正しくありません');
+  end if;
+  if p_token_hash is null or p_token_hash !~ '^[0-9a-f]{64}$' then perform private.fail('確認用の値が正しくありません'); end if;
+  perform private.enforce_rate_limit(p_actor, 'notify_email', 5);
+  delete from public.notify_email_changes where user_id = p_actor and confirmed_at is null;
   insert into public.notify_email_changes (user_id, new_email, token_hash, expires_at)
-  values (v_uid, lower(btrim(p_email)), p_token_hash, now() + interval '24 hours');
+  values (p_actor, v_email, p_token_hash, now() + interval '24 hours');
 end $$;
 
 create function private.apply_notify_email(p_actor uuid, p_user uuid, p_email text) returns void

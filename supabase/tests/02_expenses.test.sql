@@ -91,5 +91,23 @@ select register_receipt(pg_temp.uid('m2'), pg_temp.e('b'), pg_temp.uid('m2') || 
 select throws_ok($$select register_receipt(pg_temp.uid('m2'), pg_temp.e('b'), pg_temp.uid('m2') || '/' || pg_temp.e('b') || '/6.png', 'image/png', 10, 'a.png')$$, '添付できるのは5枚までです', '6枚目は拒否');
 select throws_ok($$select register_receipt(pg_temp.uid('m1'), pg_temp.e('b'), 'x/y/z.png', 'image/png', 10, 'a.png')$$, '申請が見つかりません', '他人の申請には添付できない');
 
+-- Storage の領収書：会計担当者は提出された申請のものだけ読める（下書きは読めない）
+select pg_temp.login('m2');
+insert into ctx select 'draft', save_expense(null, pg_temp.cat('expense_type', '館林訪問の交通費'), pg_temp.today(), null, null, 500, null);
+insert into ctx select 'sub', save_expense(null, pg_temp.cat('expense_type', '館林訪問の交通費'), pg_temp.today(), null, null, 600, null);
+select submit_expense(pg_temp.e('sub'));
+select pg_temp.logout();
+insert into storage.objects (bucket_id, name) values
+  ('receipts', pg_temp.uid('m2') || '/' || pg_temp.e('draft') || '/x.jpg'),
+  ('receipts', pg_temp.uid('m2') || '/' || pg_temp.e('sub') || '/y.jpg');
+select pg_temp.login('t1', 'aal2');
+select is((select string_agg(split_part(name, '/', 3), ',' order by name) from storage.objects where bucket_id = 'receipts' and name like pg_temp.uid('m2') || '/%'), 'y.jpg', '会計担当者は下書きの領収書を読めない');
+select pg_temp.login('t1', 'aal1');
+select is((select count(*)::int from storage.objects where bucket_id = 'receipts' and name like pg_temp.uid('m2') || '/%'), 0, 'aal1 の会計担当者は領収書を読めない');
+select pg_temp.login('m2');
+select is((select count(*)::int from storage.objects where bucket_id = 'receipts'), 2, '本人は下書きも含めて自分の領収書を読める');
+select pg_temp.login('m1');
+select is((select count(*)::int from storage.objects where bucket_id = 'receipts' and name like pg_temp.uid('m2') || '/%'), 0, 'ほかの会員の領収書は読めない');
+
 select * from finish();
 rollback;

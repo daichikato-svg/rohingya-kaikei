@@ -5,6 +5,7 @@ import type { ActionResult } from "@/lib/action-types";
 import { getViewer } from "@/lib/auth";
 import { issueStamp, MFA_COOKIE, mfaCookieOptions, stampSubject } from "@/lib/mfa-stamp";
 import { createClient } from "@/lib/supabase/server";
+import { treasuryReturnPath } from "@/lib/treasury-path";
 
 /** 認証コードを確認し、セッションを aal2 にする。factorId は登録の途中（未確認）のときだけ受け取る */
 export async function verifyTotp(form: FormData): Promise<ActionResult> {
@@ -26,5 +27,5 @@ export async function verifyTotp(form: FormData): Promise<ActionResult> {
   const { data } = await supabase.auth.getClaims();
   if (!data?.claims) return { ok: false, error: "ログインし直してください" };
   (await cookies()).set(MFA_COOKIE, issueStamp(stampSubject(data.claims)), mfaCookieOptions);
-  return { ok: true, message: "確認しました", redirectTo: "/treasury" };
+  return { ok: true, message: "確認しました", redirectTo: treasuryReturnPath(form.get("next")) ?? "/treasury" };
 }

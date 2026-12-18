@@ -35,10 +35,21 @@ test("画面を通さずに API を呼んでも、権限のない操作はでき
   expect((await api.rpc("report_summary", { p_from_month: "2026-04-01", p_to_month: "2026-04-01", p_basis: "cash" })).error).not.toBeNull();
   expect((await api.storage.from("receipts").upload(`${MEMBER1}/x/y.png`, new Blob(["x"], { type: "image/png" }))).error).not.toBeNull();
   expect((await anonClient().from("profiles").select("id")).error?.code).toBe("42501");
+  // 自分で決めたトークンで通知先の変更を登録し、メールを受け取らずに確認することはできない
+  const forged = await api.rpc("request_notify_email_change", { p_actor: MEMBER1, p_email: "someone-else@example.com", p_token_hash: "a".repeat(64) });
+  expect(forged.error).not.toBeNull();
+  expect(sql("select count(*) from public.notify_email_changes")).toBe("0");
   // 会計担当者でも、認証アプリで確認する前（aal1）は会計データを読めない
   const aal1 = await apiAs(treasurer);
   expect((await aal1.rpc("report_summary", { p_from_month: "2026-04-01", p_to_month: "2026-04-01", p_basis: "cash" })).error).not.toBeNull();
   expect((await aal1.from("profiles").select("id")).data).toHaveLength(1);
+});
+
+test("外部のページからログアウト用の URL を開かせても、ログアウトされない", async () => {
+  await member.goto("/auth/signout?reason=blocked");
+  await expect(member).toHaveURL("http://localhost:3100/");
+  await member.goto("/mypage");
+  await expect(member).toHaveURL("http://localhost:3100/mypage");
 });
 
 test("PDF に見せかけたファイルは拒否する", async () => {

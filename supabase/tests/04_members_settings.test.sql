@@ -34,12 +34,15 @@ select throws_ok($$select create_collection(pg_temp.cat('collection_purpose', '�
 
 -- 通知先メール
 select pg_temp.login('m2');
-select request_notify_email_change('New@Example.com', 'hash');
-select is((select notify_email from profiles), null, '確認するまで変わらない');
-select throws_ok($$select confirm_notify_email_change('hash')$$, '42501', null, '確認はサーバーだけ');
+select throws_ok($$select request_notify_email_change(pg_temp.uid('m2'), 'x@example.com', repeat('a', 64))$$, '42501', null, '会員は確認用トークンを自分で登録できない');
+select throws_ok($$select confirm_notify_email_change(repeat('a', 64))$$, '42501', null, '確認はサーバーだけ');
 select pg_temp.logout();
+select throws_ok($$select request_notify_email_change(pg_temp.uid('m2'), 'not-an-email', repeat('a', 64))$$, 'メールアドレスの形式が正しくありません', '形式の正しくないアドレスは登録できない');
+select throws_ok($$select request_notify_email_change(pg_temp.uid('m1'), 'x@example.com', repeat('a', 64))$$, '42501', null, '退会した会員は登録できない');
+select lives_ok($$select request_notify_email_change(pg_temp.uid('m2'), 'New@Example.com', repeat('a', 64))$$, 'サーバーは登録できる');
+select is((select notify_email from profiles where id = pg_temp.uid('m2')), null, '確認するまで変わらない');
 select ok(not confirm_notify_email_change('wrong'), '違うトークンでは変わらない');
-select ok(confirm_notify_email_change('hash') and not confirm_notify_email_change('hash'), 'リンクは1回だけ使える');
+select ok(confirm_notify_email_change(repeat('a', 64)) and not confirm_notify_email_change(repeat('a', 64)), 'リンクは1回だけ使える');
 select is((select notify_email from profiles where id = pg_temp.uid('m2')), 'new@example.com', '確認すると切り替わる');
 select is((select to_address from email_outbox where template = 'notify_email_changed'), 'pgtap-m2@keio.jp', '元のアドレスに知らせる');
 
@@ -54,6 +57,9 @@ select is((select login_email from profiles where id = pg_temp.uid('m2')), 'othe
 
 -- メールの送信待ち
 select is((select count(*)::int from claim_emails(1000) c) > 0 and (select count(*)::int from claim_emails(1000)) = 0, true, '同じメールを2回取り出さない');
+update email_outbox set claimed_at = now() - interval '11 minutes', attempts = 5 where id = (select id from email_outbox where status = 'sending' limit 1);
+select is((select count(*)::int from claim_emails(1000)), 0, '5回目の送信中に止まったメールは拾い直さない');
+select is((select count(*)::int from email_outbox where status = 'failed' and attempts = 5), 1, '5回目の送信中に止まったメールは「失敗」になる');
 
 -- 会計年度
 select is(fiscal_year_of('2026-03-31') || '/' || fiscal_year_of('2026-04-01'), '2025/2026', '4月始まり');

@@ -1,8 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ user: null as unknown, status: "active", role: "member" as string | null, aal: "aal1", claims: null as unknown, cookie: undefined as string | undefined, dbError: false }));
+const state = vi.hoisted(() => ({ user: null as unknown, status: "active", role: "member" as string | null, aal: "aal1", claims: null as unknown, cookie: undefined as string | undefined, dbError: false, path: null as string | null }));
 vi.mock("next/navigation", () => ({ redirect: (to: string) => { throw new Error(`→ ${to}`); } }));
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => (state.cookie ? { value: state.cookie } : undefined) }) }));
+vi.mock("next/headers", () => ({
+  cookies: async () => ({ get: () => (state.cookie ? { value: state.cookie } : undefined) }),
+  headers: async () => ({ get: () => state.path }),
+}));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     auth: {
@@ -23,7 +26,7 @@ const { issueStamp, stampSubject } = await import("@/lib/mfa-stamp");
 
 const totp = [{ factor_type: "totp", status: "verified" }];
 const user = (extra = {}) => ({ id: "u1", email: "a@keio.jp", email_confirmed_at: "2026-01-01", factors: [], ...extra });
-beforeEach(() => Object.assign(state, { user: user(), status: "active", role: "member", aal: "aal1", claims: null, cookie: undefined, dbError: false }));
+beforeEach(() => Object.assign(state, { user: user(), status: "active", role: "member", aal: "aal1", claims: null, cookie: undefined, dbError: false, path: null }));
 
 describe("使える人の判定", () => {
   it("利用中の会員", async () => expect(await getViewer()).toMatchObject({ id: "u1", name: "架空 花子", isTreasurer: false, isAdmin: false, aal2: false, hasTotp: false }));
@@ -69,6 +72,11 @@ describe("画面ごとの行き先", () => {
     expect(await go(requireTreasurer), "登録の途中は、登録済みとみなさない").toBe("→ /mypage/mfa");
     state.user = user({ factors: totp });
     expect(await go(requireTreasurer)).toBe("→ /mfa");
+    state.path = "/treasury/expenses/0b6f5c1e-0000-4000-8000-000000000001?tab=a";
+    expect(await go(requireTreasurer), "コードを入れたあと元の画面に戻す").toBe("→ /mfa?next=%2Ftreasury%2Fexpenses%2F0b6f5c1e-0000-4000-8000-000000000001%3Ftab%3Da");
+    state.path = "//evil.example.com/treasury";
+    expect(await go(requireTreasurer), "会計管理画面以外には戻さない").toBe("→ /mfa");
+    state.path = null;
     state.aal = "aal2";
     expect(await go(requireTreasurer)).toBe("表示");
     expect(await go(requireAdmin)).toBe("→ /treasury");

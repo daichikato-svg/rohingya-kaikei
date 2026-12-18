@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import sharp from "sharp";
-import { enrollMfa, expectNoHorizontalScroll, openAs, resetDb, sql } from "./helpers";
+import { enrollMfa, expectNoHorizontalScroll, openAs, resetDb, sql, thisFiscalYear, thisMonth } from "./helpers";
 
 // 1つの流れとして順に実行する（前のテストのデータを使う）
 test.describe.configure({ mode: "serial" });
@@ -15,7 +15,16 @@ test.beforeAll(async ({ browser }) => {
   await resetDb();
   png = await sharp({ create: { width: 2400, height: 1200, channels: 3, background: "#c33" } }).png().toBuffer();
   [member, other, treasurer, admin] = await Promise.all((["member1", "member2", "treasurer", "admin"] as const).map((w) => openAs(browser, w)));
-  for (const p of [member, other, treasurer, admin]) p.on("console", (m) => m.type() === "error" && /Content Security Policy|hydrat/i.test(m.text()) && console.error("CONSOLE", p.url(), m.text()));
+  for (const p of [member, other, treasurer, admin]) p.on("console", (m) => {
+    if (m.type() === "error" && /Content Security Policy|hydrat/i.test(m.text())) consoleErrors.push(`${p.url()} ${m.text()}`);
+  });
+});
+
+// CSP の設定漏れや、サーバーと画面の表示の食い違いは、画面が動いていても失敗にする
+const consoleErrors: string[] = [];
+test.afterEach(() => {
+  const found = consoleErrors.splice(0);
+  expect(found, "ブラウザのコンソールに CSP・表示のエラーが出ていない").toEqual([]);
 });
 
 test("未ログインはログイン画面、一般会員は会計管理画面に入れない", async ({ page }) => {
@@ -115,6 +124,10 @@ test("承認 → 分割して振込", async () => {
   }
   await member.goto("/notifications");
   await expect(member.getByText("経費の振込が完了しました", { exact: true })).toBeVisible();
+  // 通知を押すと対象の申請が開き、既読になる
+  await member.getByText("経費の振込が完了しました", { exact: true }).click();
+  await member.waitForURL(/\/expenses\/[0-9a-f-]{36}$/);
+  expect(sql("select count(*) from public.notifications where title = '経費の振込が完了しました' and read_at is null")).toBe("0");
 });
 
 test("徴収：作成 → 送金報告 → 入金確認", async () => {
@@ -153,7 +166,8 @@ test("収入登録・期首残高・訂正が、概要・収支・報告に同�
   await treasurer.getByLabel("金額（円）").fill("100000");
   await treasurer.getByRole("button", { name: "期首残高を登録する" }).click();
   await confirmDialog(treasurer, "期首残高を登録する");
-  await toast(treasurer, "2026年度の期首残高を登録しました");
+  const fy = thisFiscalYear();
+  await toast(treasurer, `${fy}年度の期首残高を登録しました`);
 
   await treasurer.goto("/treasury/ledger/new?type=income");
   await treasurer.getByLabel("詳細名").fill("模擬店の売上");
@@ -169,7 +183,7 @@ test("収入登録・期首残高・訂正が、概要・収支・報告に同�
   await expect(treasurer.getByText("取消・訂正済み")).toBeVisible();
 
   // 収入 20,000 + 500、支出 8,000、残高 100,000 + 12,500
-  for (const path of ["/treasury", "/treasury/ledger", "/treasury/reports?mode=month&month=2026-12", "/treasury/reports?mode=range&from=2026-04&to=2027-03", "/treasury/reports?mode=year&year=2026"]) {
+  for (const path of ["/treasury", "/treasury/ledger", `/treasury/reports?mode=month&month=${thisMonth()}`, `/treasury/reports?mode=range&from=${fy}-04&to=${fy + 1}-03`, `/treasury/reports?mode=year&year=${fy}`]) {
     await treasurer.goto(path);
     for (const value of ["20,500円", "8,000円", "112,500円"]) await expect(treasurer.getByText(value, { exact: true }).first(), `${path} ${value}`).toBeVisible();
   }

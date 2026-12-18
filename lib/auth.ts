@@ -1,9 +1,10 @@
 import "server-only";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { isStampFresh, MFA_COOKIE, stampSubject } from "@/lib/mfa-stamp";
 import { createClient } from "@/lib/supabase/server";
+import { TREASURY_PATH_HEADER, treasuryReturnPath } from "@/lib/treasury-path";
 import type { Enums } from "@/lib/supabase/database.types";
 
 export const KEIO_EMAIL = /^[^@\s]+@keio\.jp$/i;
@@ -59,7 +60,11 @@ export async function requireMember(): Promise<Viewer> {
 export async function requireTreasurer(): Promise<Viewer> {
   const viewer = await requireMember();
   if (!viewer.isTreasurer) redirect("/");
-  if (!viewer.aal2) redirect(viewer.hasTotp ? "/mfa" : "/mypage/mfa");
+  if (!viewer.aal2) {
+    if (!viewer.hasTotp) redirect("/mypage/mfa");
+    const back = treasuryReturnPath((await headers()).get(TREASURY_PATH_HEADER));
+    redirect(back && back !== "/treasury" ? `/mfa?next=${encodeURIComponent(back)}` : "/mfa");
+  }
   return viewer;
 }
 

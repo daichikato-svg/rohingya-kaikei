@@ -21,7 +21,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ id:
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const supabase = await createClient();
-  const { data: m } = await supabase.from("collection_members").select("*, collection_requests!inner(activity_date, amount_per_person, remit_to, note, categories(name))").eq("id", id).eq("user_id", viewer.id).maybeSingle();
+  const { data: m } = await supabase.from("collection_members").select("*, collection_requests!inner(activity_date, amount_per_person, remit_to, note, categories(name))").eq("id", id).eq("user_id", viewer.id).is("collection_requests.deleted_at", null).maybeSingle();
   if (!m) notFound();
   const c = m.collection_requests;
   const proof = m.report_attachment_path && !m.attachment_purged_at;

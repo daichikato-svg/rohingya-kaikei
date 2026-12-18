@@ -12,9 +12,9 @@
 | Vercel | 公開 | 1プロジェクト（Preview = dev、Production = prod） |
 | Google Cloud | Googleログイン | プロジェクトを2つ（dev / prod） |
 
-> **公開前に決めること**：Vercel の無料プラン（Hobby）は、**GitHub Organization の非公開リポジトリを公開できない**（[Vercel の資料](https://vercel.com/docs/git)）。また、非公開リポジトリではコミットの作者が Vercel アカウントの持ち主である必要がある。選択肢は、共有アカウントの個人リポジトリに置く、Vercel Pro にする、リポジトリを公開する、のどれか。
+> **リポジトリは公開にした**（`docs/requirements.md` の決定事項）。公開リポジトリなら、Vercel の無料プラン（Hobby）でも公開でき（[Vercel の資料](https://vercel.com/docs/git)）、GitHub の無料プランでもブランチ保護が使える（[GitHub の資料](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule)）。
 >
-> GitHub の無料プランでは、非公開リポジトリのブランチ保護も使えない（[GitHub の資料](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule)）。その場合は「直接 push しない」を運用で守る。
+> 公開リポジトリには、パスワード・鍵・本番のデータ・バックアップを置かない。コミットの作者のメールアドレスも公開されるので、GitHub の noreply アドレス（`<番号>+<ユーザー名>@users.noreply.github.com`）でコミットする。
 
 ## 2. PCに入れるもの（Linux）
 
@@ -30,8 +30,8 @@
 ```bash
 npm ci
 npx supabase start             # 初回はダウンロードに時間がかかる
-npx supabase status            # 表示された URL と鍵を .env.local に書く
-cp .env.example .env.local     # 初回だけ。値は「7. 環境変数」を参照
+cp .env.example .env.local     # 初回だけ
+npx supabase status            # 表示された URL と鍵を .env.local に書く（手元の Supabase の値。クラウドの値は書かない）
 npm run dev
 ```
 
@@ -69,7 +69,7 @@ E2E は、実行のたびに**手元の DB を初期化する**。手元以外�
 | --- | --- |
 | Owner | サークルの Organization |
 | Repository name | `rohingya-kaikei` |
-| Visibility | Private |
+| Visibility | Public（上の注意を参照） |
 | Template / README / .gitignore / License | すべてなし（空のリポジトリにする） |
 | Hash algorithm | 既定の SHA-1 |
 
@@ -138,7 +138,7 @@ select private.bootstrap_admin('<その人の @keio.jp アドレス>');
 
 ## 7. 環境変数
 
-| 変数名 | 内容 | dev（Preview・.env.local） | prod（Production） |
+| 変数名 | 内容 | dev（Vercel の Preview） | prod（Production） |
 | --- | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase の URL | dev の値 | prod の値 |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | publishable key（旧 anon key） | dev の値 | prod の値 |
@@ -153,6 +153,7 @@ select private.bootstrap_admin('<その人の @keio.jp アドレス>');
 
 - 鍵の作り方：`openssl rand -base64 32`。dev と prod で別の鍵にし、prod の鍵は共有の安全な場所に保管する（失うと口座情報を復号できない）。
 - `.env.local` は絶対にコミットしない。キー名だけ書いた `.env.example` をコミットする。
+- `.env.local` には**手元の Supabase**（`npx supabase status`）の値を書く。E2E と `npm run preview` は、手元以外の Supabase を指していると止まる。dev のクラウドの値は Vercel の Preview に設定する。
 
 ## 8. Vercel
 

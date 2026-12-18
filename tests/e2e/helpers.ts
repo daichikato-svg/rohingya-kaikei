@@ -76,3 +76,12 @@ const mailpit = (path: string, init?: RequestInit) => fetch(`http://127.0.0.1:54
 export const clearMails = () => mailpit("/messages", { method: "DELETE" });
 export const listMails = async () => ((await (await mailpit("/messages?limit=200")).json()) as { messages: Mail[] }).messages;
 export const mailText = async (id: string) => ((await (await mailpit(`/message/${id}`)).json()) as { Text: string }).Text;
+
+// 日付に依存する確認は、実行した日の日本時間から期待値を作る（固定の年月を書くと、月や年度が変わった日から失敗するため）
+export const todayJst = () => new Date(Date.now() + 9 * 3600_000).toISOString().slice(0, 10);
+export const thisMonth = () => todayJst().slice(0, 7);
+/** 開始月が4月のときの、今日が属する会計年度 */
+export const thisFiscalYear = () => {
+  const [y, m] = todayJst().split("-").map(Number);
+  return m >= 4 ? y : y - 1;
+};

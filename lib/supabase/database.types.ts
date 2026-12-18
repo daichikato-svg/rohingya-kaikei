@@ -731,7 +731,7 @@ isOneToOne: true
 { Args: { "p_basis": string,"p_last_year": number,"p_years": number }; Returns: Json
                            },
 "request_notify_email_change":
-{ Args: { "p_email": string,"p_token_hash": string }; Returns: undefined
+{ Args: { "p_actor": string,"p_email": string,"p_token_hash": string }; Returns: undefined
                            },
 "reset_my_notify_email":
 { Args: Record<PropertyKey, never>; Returns: undefined

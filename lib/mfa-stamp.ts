@@ -5,14 +5,13 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 export const MFA_COOKIE = "kaikei_mfa";
 export const MFA_IDLE_MS = 30 * 60 * 1000;
 
-export const mfaCookieOptions = {
-  httpOnly: true,
-  sameSite: "lax",
-  // Safari は http://localhost で Secure の Cookie を受け取らない。手元で動かすときだけ外す（未設定なら付ける側に倒す）
-  secure: process.env.NODE_ENV === "production" && !/^http:\/\/localhost(:|\/|$)/.test(process.env.APP_BASE_URL ?? ""),
-  path: "/",
-  maxAge: MFA_IDLE_MS / 1000,
-} as const;
+// Safari は http://localhost で Secure の Cookie を受け取らない。手元で動かすときだけ外す（未設定なら付ける側に倒す）
+const secure = process.env.NODE_ENV === "production" && !/^http:\/\/localhost(:|\/|$)/.test(process.env.APP_BASE_URL ?? "");
+
+export const mfaCookieOptions = { httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: MFA_IDLE_MS / 1000 } as const;
+
+/** Supabase のログイン Cookie。ブラウザの JavaScript は Supabase を使わないので、読めないようにする */
+export const authCookieOptions = { httpOnly: true, sameSite: "lax", secure, path: "/" } as const;
 
 function sign(body: string) {
   const secret = process.env.SUPABASE_SECRET_KEY;

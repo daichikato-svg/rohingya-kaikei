@@ -29,7 +29,9 @@ export async function flushOutbox() {
             failed.add(row.id);
             reason = e instanceof Error ? e.message : "unknown";
           }
-          await db.rpc("finish_email", { p_id: row.id, p_status: status, p_error: reason as string });
+          const finished = await db.rpc("finish_email", { p_id: row.id, p_status: status, p_error: reason as string });
+          // 記録に失敗しても、10分後に拾い直される（5回目なら「失敗」になる）。宛先は個人情報なので記録しない
+          if (finished.error) console.error(`finish_email failed: ${finished.error.code}`);
         }),
       );
       if (failed.size) return; // 同じ失敗をその場で繰り返さず、次の機会に送り直す

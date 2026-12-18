@@ -15,7 +15,7 @@ export default async function CollectionsPage() {
   const viewer = await requireMember();
   const supabase = await createClient();
   const rows = must(
-    await supabase.from("collection_members").select("id, status, collection_requests!inner(activity_date, amount_per_person, categories(name))").eq("user_id", viewer.id).order("created_at", { ascending: false }).limit(200),
+    await supabase.from("collection_members").select("id, status, collection_requests!inner(activity_date, amount_per_person, categories(name))").eq("user_id", viewer.id).is("collection_requests.deleted_at", null).order("created_at", { ascending: false }).limit(200),
   );
   const open = rows.filter((r) => r.status === "unpaid");
   const rest = rows.filter((r) => r.status !== "unpaid");

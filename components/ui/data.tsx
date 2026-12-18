@@ -54,10 +54,10 @@ export function Alert({ tone = "info", title, children }: { tone?: "info" | "war
 export function List({ children }: { children: ReactNode }) {
   return <ul className={styles.list}>{children}</ul>;
 }
-export function ListLink({ href, title, meta, aside, badge, unread }: { href: string; title: ReactNode; meta?: ReactNode; aside?: ReactNode; badge?: ReactNode; unread?: boolean }) {
+export function ListLink({ href, title, meta, aside, badge, unread, prefetch }: { href: string; title: ReactNode; meta?: ReactNode; aside?: ReactNode; badge?: ReactNode; unread?: boolean; prefetch?: boolean }) {
   return (
     <li>
-      <Link href={href} className={cn(styles.item, unread && styles.unread)}>
+      <Link href={href} prefetch={prefetch} className={cn(styles.item, unread && styles.unread)}>
         <span className={styles.itemMain}>
           <span className={styles.itemTitle}>{title}</span>
           {meta && <span className={styles.itemMeta}>{meta}</span>}

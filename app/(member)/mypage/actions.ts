@@ -4,13 +4,14 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { defineAction, rpc, UserError } from "@/lib/action";
+import { defineAction, rpc, toUserError, UserError } from "@/lib/action";
 import type { ActionResult } from "@/lib/action-types";
 import { getViewer } from "@/lib/auth";
 import { decryptBankAccount, encryptBankAccount, type BankAccount } from "@/lib/crypto/bank";
 import { appBaseUrl } from "@/lib/env";
 import { sendMail } from "@/lib/mail/send";
 import { MFA_COOKIE } from "@/lib/mfa-stamp";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { bankSchema } from "@/lib/validation/bank";
 import { optionalText, requiredText } from "@/lib/validation/fields";
@@ -39,9 +40,15 @@ export async function revealMyBankAccount(): Promise<{ ok: true; account: BankAc
   }
 }
 
-export const requestNotifyEmail = defineAction("member", z.object({ email: z.preprocess((v) => String(v ?? "").trim(), z.email("メールアドレスを入力してください").max(254)) }), async (v) => {
+export const requestNotifyEmail = defineAction("member", z.object({ email: z.preprocess((v) => String(v ?? "").trim(), z.email("メールアドレスを入力してください").max(254)) }), async (v, viewer) => {
   const token = randomBytes(32).toString("base64url");
-  await rpc("request_notify_email_change", { p_email: v.email, p_token_hash: createHash("sha256").update(token).digest("hex") });
+  // トークンは会員が直接決められないよう、サーバーの鍵で登録する（会員は自分で関数を呼べない）
+  const { error } = await createAdminClient().rpc("request_notify_email_change", {
+    p_actor: viewer.id,
+    p_email: v.email,
+    p_token_hash: createHash("sha256").update(token).digest("hex"),
+  });
+  if (error) throw toUserError("request_notify_email_change", error);
   let result: "sent" | "skipped";
   try {
     // トークンをDBに残さないため、送信待ちの表を通さずに直接送る

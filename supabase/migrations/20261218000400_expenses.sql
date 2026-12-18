@@ -194,6 +194,10 @@ begin
   if p_amount is null or p_amount <= 0 then perform private.fail('承認額を入力してください'); end if;
   if p_amount > v.requested_amount then perform private.fail('承認額は申請額を超えられません'); end if;
   if p_amount < v.requested_amount and v_reason is null then perform private.fail('減額する理由を入力してください'); end if;
+  -- 退会処理と同時に走っても、退会した会員の申請を承認しないように、申請者の行を先に押さえる（退会処理は同じ行を更新用に押さえる）
+  if (select status from public.profiles where id = v.applicant_id for share) = 'withdrawn' then
+    perform private.fail('退会した会員の申請は承認できません');
+  end if;
   if not exists (select 1 from public.bank_accounts where user_id = v.applicant_id) then
     perform private.fail('申請者の振込先口座が登録されていません');
   end if;
