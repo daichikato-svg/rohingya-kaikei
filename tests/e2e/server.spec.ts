@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { anonClient, apiAs, clearMails, enrollMfa, listMails, mailText, openAs, resetDb, sql, totp } from "./helpers";
+import { anonClient, apiAs, clearMails, enrollMfa, listMails, mailText, openAs, resetDb, sql, todayJst, totp } from "./helpers";
 
 // 画面の流れ（flow.spec.ts）では確かめにくい、登録の拒否・APIの直接呼び出し・同時実行・メールを確かめる
 test.describe.configure({ mode: "serial" });
@@ -54,7 +54,7 @@ test("外部のページからログアウト用の URL を開かせても、ロ
 
 test("PDF に見せかけたファイルは拒否する", async () => {
   await member.goto("/expenses/new");
-  await member.getByLabel("利用日").fill("2026-12-02");
+  await member.getByLabel("利用日").fill(todayJst());
   await member.getByLabel("申請金額").fill("1200");
   await member.getByLabel("写真・ファイルから選ぶ").setInputFiles({ name: "x.pdf", mimeType: "application/pdf", buffer: Buffer.from("<script>alert(1)</script>") });
   await member.getByRole("button", { name: "申請する" }).click();
@@ -76,11 +76,11 @@ test("同時に10回送っても、振込と入金は1回しか計上されな�
   const request = sql("select id from public.expense_requests where status = 'submitted'");
   expect((await api.rpc("approve_expense", { p_id: request, p_amount: 1200, p_reason: null, p_revision: 1 })).error).toBeNull();
   // 1回ごとに違うキーを使い、キーの重複ではなく承認額の確認で止まることを確かめる
-  const payments = await Promise.all(Array.from({ length: 10 }, (_, i) => api.rpc("record_expense_payment", { p_id: request, p_paid_on: "2026-12-10", p_amount: 1200, p_key: `concurrent-key-${i}` })));
+  const payments = await Promise.all(Array.from({ length: 10 }, (_, i) => api.rpc("record_expense_payment", { p_id: request, p_paid_on: todayJst(), p_amount: 1200, p_key: `concurrent-key-${i}` })));
   expect(payments.filter((r) => !r.error)).toHaveLength(1);
 
   const purpose = sql("select id from public.categories where kind = 'collection_purpose' limit 1");
-  const created = await api.rpc("create_collection", { p_purpose: purpose, p_date: "2026-12-01", p_amount: 500, p_remit_to: "現金", p_note: null, p_users: [MEMBER2], p_key: "concurrent-collection" });
+  const created = await api.rpc("create_collection", { p_purpose: purpose, p_date: todayJst(), p_amount: 500, p_remit_to: "現金", p_note: null, p_users: [MEMBER2], p_key: "concurrent-collection" });
   expect(created.error).toBeNull();
   const target = sql("select id from public.collection_members");
   await Promise.all(Array.from({ length: 10 }, () => api.rpc("confirm_collection_payment", { p_id: target })));

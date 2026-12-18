@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import sharp from "sharp";
-import { enrollMfa, expectNoHorizontalScroll, openAs, resetDb, sql, thisFiscalYear, thisMonth } from "./helpers";
+import { enrollMfa, expectNoHorizontalScroll, openAs, resetDb, sql, thisFiscalYear, thisMonth, todayJst } from "./helpers";
 
 // 1つの流れとして順に実行する（前のテストのデータを使う）
 test.describe.configure({ mode: "serial" });
@@ -62,7 +62,7 @@ test("経費を申請する（領収書つき）", async () => {
   await member.getByLabel("申請区分").selectOption({ label: "その他の経費" });
   await member.getByRole("button", { name: "申請する" }).click();
   await expect(member.getByText("プロジェクト名を入力してください")).toBeVisible();
-  await member.getByLabel("利用日").fill("2026-12-01");
+  await member.getByLabel("利用日").fill(todayJst());
   await member.getByLabel("プロジェクト名").fill("三田祭");
   await member.getByLabel("内容").fill("材料費");
   await member.getByLabel("申請金額").fill("8,680");

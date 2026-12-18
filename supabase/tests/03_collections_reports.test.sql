@@ -81,5 +81,14 @@ select is(pg_temp.rep('2025-04-01', '2026-05-01', 'cash', 'closing_balance'),
   '年度をまたいだ期末残高が最後の月の残高と一致');
 select is(pg_temp.rep('2025-04-01', '2026-05-01', 'cash', 'closing_balance'), '51000', '年度をまたいだ期末残高は登録した期首残高から数える');
 
+-- 翌年度の期首残高を先に登録しても、今年度の期末残高（現在の残高）は「期首残高＋純額」のまま変わらない
+select set_opening_balance(2027, 999999, '先に登録');
+select is(pg_temp.rep('2026-04-01', '2027-03-01', 'cash', 'closing_balance'),
+  (pg_temp.rep('2026-04-01', '2027-03-01', 'cash', 'opening_balance')::bigint + pg_temp.rep('2026-04-01', '2027-03-01', 'cash', 'net')::bigint)::text,
+  '翌年度の期首残高を登録しても、今年度の期末残高＝期首残高＋純額');
+select is((select x ->> 'balance' from jsonb_array_elements(report_summary('2026-04-01', '2027-03-01', 'cash') -> 'months') x where x ->> 'month' = '2027-03'),
+  pg_temp.rep('2026-04-01', '2027-03-01', 'cash', 'closing_balance'), '今年度の最後の月の残高も期末残高と同じ');
+select is(pg_temp.rep('2027-04-01', '2027-04-01', 'cash', 'opening_balance'), '999999', '翌年度は登録した期首残高から始まる');
+
 select * from finish();
 rollback;

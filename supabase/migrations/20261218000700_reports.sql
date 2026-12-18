@@ -30,6 +30,19 @@ begin
   where txn_date < p_date and (v_base.fiscal_year is null or txn_date >= public.fiscal_year_start(v_base.fiscal_year));
 end $$;
 
+-- p_date の終わり時点の残高。p_date が属する年度（またはそれ以前で直近）の期首残高から数える。
+-- 翌年度の期首残高を先に登録しても、今年度の期末残高や現在の残高が変わらないようにするため、balance_before(p_date + 1) は使わない
+create function private.balance_through(p_date date) returns bigint
+language plpgsql stable security definer set search_path = '' as $$
+declare v_fy integer := public.fiscal_year_of(p_date); v_base public.opening_balances; v bigint;
+begin
+  select * into v_base from public.opening_balances where fiscal_year <= v_fy order by fiscal_year desc limit 1;
+  select coalesce(v_base.amount, 0) + coalesce(sum(case direction when 'income' then signed_amount else -signed_amount end), 0) into v
+  from public.accounting_transactions
+  where txn_date <= p_date and (v_base.fiscal_year is null or txn_date >= public.fiscal_year_start(v_base.fiscal_year));
+  return v;
+end $$;
+
 create function private.assert_report_args(p_from date, p_to date, p_basis text) returns void
 language plpgsql stable security definer set search_path = '' as $$
 begin
@@ -48,15 +61,15 @@ declare
 begin
   perform private.assert_report_args(v_from, v_to, p_basis);
   select b.balance, b.registered into v_open, v_reg from private.balance_before(v_from) b;
-  -- 期間の途中で期首残高が登録された年度に入っても、月ごとの残高と同じ値になるように、期間の翌日時点で計算する
-  select b.balance into v_close from private.balance_before(v_to + 1) b;
+  -- 月ごとの残高と同じ関数で、期間の最終日の終わり時点の残高を計算する
+  v_close := private.balance_through(v_to);
 
   with e as materialized (select * from private.report_entries(v_from, v_to, p_basis)),
   months as (
     select m::date as month,
       coalesce((select sum(amount) from e where direction = 'income' and entry_date >= m and entry_date < m + interval '1 month'), 0) as income,
       coalesce((select sum(amount) from e where direction = 'expense' and entry_date >= m and entry_date < m + interval '1 month'), 0) as expense,
-      (select balance from private.balance_before((m + interval '1 month')::date)) as balance
+      private.balance_through((m + interval '1 month - 1 day')::date) as balance
     from generate_series(v_from::timestamp, v_to::timestamp, interval '1 month') m),
   cats as (
     select e.direction, case when e.is_collection then '徴収（' || c.name || '）' when e.expense_request_id is not null then c.name else

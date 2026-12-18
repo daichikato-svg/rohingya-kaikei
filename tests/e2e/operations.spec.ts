@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { enrollMfa, openAs, resetDb, sql, thisFiscalYear } from "./helpers";
+import { daysAgo, enrollMfa, openAs, resetDb, sql, thisFiscalYear, todayJst } from "./helpers";
 
 // flow.spec.ts で通らない操作（修正・取り下げ・取消・削除・権限・設定など）を、すべて画面から行う
 test.describe.configure({ mode: "serial" });
@@ -21,7 +21,7 @@ async function registerBank(p: Page) {
   await p.getByRole("button", { name: "保存する" }).click();
   await p.waitForURL("**/mypage");
 }
-async function applyExpense(p: Page, amount: string, usedOn = "2026-12-01") {
+async function applyExpense(p: Page, amount: string, usedOn = todayJst()) {
   await p.goto("/expenses/new");
   await p.getByLabel("利用日").fill(usedOn);
   await p.getByLabel("申請金額").fill(amount);
@@ -70,7 +70,7 @@ test("プロフィールを編集する", async () => {
 
 test("iPhone の HEIC 写真は JPEG に変換して保存する", async () => {
   await member.goto("/expenses/new");
-  await member.getByLabel("利用日").fill("2026-12-01");
+  await member.getByLabel("利用日").fill(todayJst());
   await member.getByLabel("申請金額").fill("700");
   await member.getByLabel("写真・ファイルから選ぶ").setInputFiles("tests/fixtures/receipt.heic");
   await member.getByRole("button", { name: "申請する" }).click();
@@ -90,7 +90,7 @@ test("下書き → 続きを入力 → 提出 → 修正 → 取り下げ", asy
   await expect(treasurer.getByText("ページが見つかりません"), "下書きは会計担当者に見えない").toBeVisible();
   await member.getByRole("link", { name: "続きを入力する" }).click();
   await expect(member.getByLabel("備考")).toHaveValue("あとで書く");
-  await member.getByLabel("利用日").fill("2026-08-01");
+  await member.getByLabel("利用日").fill(daysAgo(130)); // 3か月より前
   await member.getByLabel("申請金額").fill("900");
   await member.getByRole("button", { name: "申請する" }).click();
   await toast(member, "申請しました");
@@ -106,8 +106,9 @@ test("下書き → 続きを入力 → 提出 → 修正 → 取り下げ", asy
 });
 
 test("一覧を絞り込み、申請を削除する", async () => {
-  const id = await applyExpense(other, "333", "2026-10-10");
-  await treasurer.goto("/treasury/expenses?month=2026-10&name=太郎");
+  const usedOn = daysAgo(60);
+  const id = await applyExpense(other, "333", usedOn);
+  await treasurer.goto(`/treasury/expenses?month=${usedOn.slice(0, 7)}&name=太郎`);
   await expect(treasurer.getByText("架空 太郎")).toBeVisible();
   await expect(treasurer.getByText("架空 花子")).toHaveCount(0);
   await treasurer.goto(`/treasury/expenses/${id}`);

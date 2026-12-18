@@ -77,4 +77,5 @@ export const auditLabel: Record<string, string> = {
   "settings.fiscal_year": "会計年度の設定",
   "settings.category": "区分の変更",
   "images.purge": "保管期間を過ぎた画像の削除",
+  "images.purge_unregistered": "登録されなかったファイルの削除",
 };
