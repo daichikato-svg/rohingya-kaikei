@@ -226,6 +226,23 @@ test("手動の支出を登録し、領収書を付ける", async () => {
   expect((await member.request.get(href!)).status()).toBe(404);
 });
 
+test("登録のあと「戻る」で入力画面に戻り、同じ内容で登録しても2件目が記録される", async () => {
+  const register = async () => {
+    await treasurer.getByLabel("詳細名").fill("戻るボタンの確認");
+    await treasurer.getByLabel("金額（円）").fill("4321");
+    await treasurer.getByRole("button", { name: "登録する" }).click();
+    await confirmDialog(treasurer, "記録する");
+    await treasurer.waitForURL((u) => !u.pathname.endsWith("/new"));
+  };
+  await treasurer.goto("/treasury/ledger/new?type=income");
+  await register();
+  await treasurer.goBack();
+  await treasurer.waitForURL("**/treasury/ledger/new?type=income");
+  await register();
+  // 戻った画面では冪等性キーが作り直され、同じ内容の2件目を二重送信として捨てない
+  await expect.poll(() => sql("select count(*) from accounting_transactions where amount = 4321 and direction = 'income'")).toBe("2");
+});
+
 test("お知らせを投稿・編集・削除する", async () => {
   await treasurer.goto("/treasury/notices/new");
   await treasurer.getByLabel("タイトル").fill("合宿の連絡");

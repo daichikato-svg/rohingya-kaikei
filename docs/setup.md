@@ -102,6 +102,14 @@ GitHub の Settings → Branches で、`main` と `develop` に「PR を必須�
 6. Authentication → Providers → **Email を無効にする**（ログインは Google だけ）。
 7. Authentication → Multi-Factor で TOTP を有効にする。
 8. Storage のバケットはマイグレーションで作成する（`docs/db-design.md`）。
+9. 設定を確かめる。5 と 6 は、どちらかを忘れると keio.jp 以外や、確認していないアドレスでも登録できてしまうことがある（DB のトリガーでもアドレスは確かめるが、ログイン方法までは確かめない）。
+   - Authentication → Hooks に `hook_before_user_created` が出ている
+   - Email での新規登録が断られる。次を実行して、`Email signups are disabled` などのエラーが返ること（アカウントが作られたら、Authentication → Users ですぐ削除する）
+
+     ```bash
+     curl -sS -X POST "<Project URL>/auth/v1/signup" -H "apikey: <publishable key>" -H "Content-Type: application/json" \
+       -d '{"email":"signup-check@keio.jp","password":"check-only-0000"}'
+     ```
 
 手元との接続：
 
