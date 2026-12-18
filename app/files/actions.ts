@@ -70,7 +70,22 @@ const completeSchema = z.object({ kind, targetId: z.uuid(), path: z.string().max
 export async function completeUpload(input: z.input<typeof completeSchema>): Promise<{ ok: true; receipt?: { id: string; name: string } } | Fail> {
   try {
     const { kind: k, targetId, path, name } = completeSchema.parse(input);
-    const viewer = await currentViewer(k);
+    let viewer: Viewer;
+    try {
+      viewer = await currentViewer(k);
+    } catch (e) {
+      // 保存のあと、登録の前に認証コードを求められた（30分たった）とき。入力後は別の名前で送り直すので、
+      // 保存したファイルが登録されずに残らないよう消しておく。MfaRequired は会計担当者であることを確認済み
+      if (e instanceof MfaRequired && k === "manual" && path.startsWith(`${targetId}/`) && !path.includes("..")) {
+        try {
+          const db = createAdminClient();
+          if (!(await isRegistered(db, k, path))) await db.storage.from(buckets[k]).remove([path]);
+        } catch {
+          // 消せなくても、認証コードの入力欄は出す。残ったファイルは「保管期間を過ぎた画像」から消せる
+        }
+      }
+      throw e;
+    }
     if (!path.startsWith(prefix(k, viewer, targetId)) || path.includes("..")) throw new UserError("保存先が正しくありません");
     const db = createAdminClient();
     const bucket = db.storage.from(buckets[k]);
