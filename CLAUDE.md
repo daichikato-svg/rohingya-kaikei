@@ -112,7 +112,7 @@ Next.js 16 以降では、セッション更新は `proxy.ts`（旧 middleware�
 ## 6. よく使うコマンド
 
 ```bash
-npm run dev                      # ローカル開発（.env.local は dev の値）
+npm run dev                      # ローカル開発（.env.local は手元の Supabase の値。docs/setup.md 7章）
 npm run lint && npm run build    # PR前に必ず通す
 npx vitest run                   # 単体テスト
 npx playwright test              # E2Eテスト
