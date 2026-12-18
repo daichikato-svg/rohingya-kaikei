@@ -10,9 +10,10 @@ const EXPENSE = "var(--chart-2)";
 const SLICES = ["var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--chart-6)", "var(--chart-7)"];
 
 const axisYen = (v: number) => (Math.abs(v) >= 10_000 ? `${(v / 10_000).toLocaleString("ja-JP", { maximumFractionDigits: 1 })}万` : v.toLocaleString("ja-JP"));
-const axis = { tickLine: false, axisLine: false, tick: { fontSize: 11, fill: "var(--muted-foreground)" } } as const;
-const tooltip = { formatter: (v: unknown) => yenText(Number(v)), contentStyle: { borderRadius: 8, borderColor: "var(--border)", fontSize: 12 }, itemStyle: { color: "var(--foreground)" } };
-const legend = { iconSize: 10, wrapperStyle: { fontSize: 12 }, formatter: (v: string) => <span className={styles.legend}>{v}</span> };
+// 文字の大きさや色は charts.module.css で指定する（tsx に style を書かない）
+const axis = { tickLine: false, axisLine: false } as const;
+const tooltip = { formatter: (v: unknown) => yenText(Number(v)), wrapperClassName: styles.tooltip };
+const legend = { iconSize: 10, formatter: (v: string) => <span className={styles.legend}>{v}</span> };
 
 type Category = { name: string; amount: number };
 
@@ -30,7 +31,7 @@ export function CategoryPie({ data, label }: { data: Category[]; label: string }
   return (
     <div className={styles.pie}>
       <div className={styles.pieChart}>
-        <ResponsiveContainer width="100%" height={190}>
+        <ResponsiveContainer width="100%" height={190} className={styles.chart}>
           <PieChart>
             <Pie data={rows} dataKey="amount" nameKey="name" innerRadius="55%" outerRadius="95%" startAngle={90} endAngle={-270} stroke="var(--card)" strokeWidth={2} isAnimationActive={false}>
               {rows.map((d, i) => <Cell key={d.name} fill={SLICES[i]} />)}
@@ -56,7 +57,7 @@ export function CategoryPie({ data, label }: { data: Category[]; label: string }
 
 export function IncomeExpenseBars({ data }: { data: { label: string; income: number; expense: number }[] }) {
   return (
-    <ResponsiveContainer width="100%" height={240}>
+    <ResponsiveContainer width="100%" height={240} className={styles.chart}>
       <BarChart data={data} barGap={2} margin={{ left: 0, right: 4, top: 8 }}>
         <CartesianGrid vertical={false} stroke="var(--border)" />
         <XAxis dataKey="label" {...axis} minTickGap={4} />
@@ -72,7 +73,7 @@ export function IncomeExpenseBars({ data }: { data: { label: string; income: num
 
 export function BalanceLine({ data }: { data: { label: string; balance: number }[] }) {
   return (
-    <ResponsiveContainer width="100%" height={220}>
+    <ResponsiveContainer width="100%" height={220} className={styles.chart}>
       <LineChart data={data} margin={{ left: 0, right: 12, top: 8 }}>
         <CartesianGrid vertical={false} stroke="var(--border)" />
         <XAxis dataKey="label" {...axis} minTickGap={4} />

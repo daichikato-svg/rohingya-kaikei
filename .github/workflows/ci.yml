@@ -14,8 +14,8 @@ jobs:
       # 準備中の通信がたまたま使うと起動できないので、最初に割り当ての対象から外す
       - name: Supabase のポートを予約する
         run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: npm
