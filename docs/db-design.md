@@ -39,6 +39,10 @@
 - ログイン用アドレスの変更は、Auth のアドレスが実際に変わったときに操作履歴へ書く（`login_email_approvals.approved_by` を追加し、承認した管理者を記録者にする）。
 - 利用停止の連絡メールには、アプリへのリンクを載せない（停止中は開いても使えないため）。
 - 保存されたが登録されなかったファイルは、1日たつと管理者が「保管期間を過ぎた画像」の画面から消せる（`list_unregistered_files`、`log_unregistered_files_purged`。管理者・aal2 のみ）。
+- 回数の上限（`private.enforce_rate_limit`）を次にも入れる。Supabase Auth の回数制限は IP ごとで、本番ではすべて Vercel のサーバーから届くため、会員ごとの上限にならないから。
+  - 認証コードの確認は、会員ごとに15分で10回まで（`note_mfa_attempt()`。ログイン中の本人が、確認の前に呼ぶ）。総当たりで aal2 にされないため。
+  - アップロード用URLの発行は、会員ごとに1時間で30回まで（`note_upload_request(actor)`。サーバーだけが、権限を確かめたあとに呼ぶ）。登録しないファイルで Storage の容量を埋められないため。
+- 会計担当者が会員の通知先メールを直すとき（`set_member_notify_email`）も、アドレスの形式をDBで確認する（本人の変更と同じ規則。`private.assert_email`）。API を直接呼んで、カンマ区切りの複数の宛先などを保存できないようにするため。
 
 ### 動作（仕様の確認が必要なもの）
 
@@ -355,6 +359,8 @@
 | `set_member_role(user_id, role)` | 管理者・aal2 | 最後の管理者は降格不可 |
 | `set_member_status(user_id, status)` | 会計担当者（一般会員のみ）／管理者 | 退会は振込待ちがあれば拒否し、口座情報を削除 |
 | `report_summary(from_month, to_month, basis)` | 会計担当者 | 期間集計。すべての画面がこれを使う |
+| `note_mfa_attempt()` | 本人 | 認証コードの確認の前に呼び、15分で10回を超えたら止める |
+| `note_upload_request(actor)` | サーバー | アップロード用URLの発行の前に呼び、1時間で30回を超えたら止める |
 
 ## 集計の考え方
 

@@ -711,6 +711,12 @@ isOneToOne: true
 "mark_notifications_read":
 { Args: { "p_id"?: string }; Returns: undefined
                            },
+"note_mfa_attempt":
+{ Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"note_upload_request":
+{ Args: { "p_actor": string }; Returns: undefined
+                           },
 "record_expense_payment":
 { Args: { "p_amount": number,"p_id": string,"p_key": string,"p_paid_on": string }; Returns: undefined
                            },

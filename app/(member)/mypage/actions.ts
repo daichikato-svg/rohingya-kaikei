@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { defineAction, rpc, toUserError, UserError } from "@/lib/action";
 import type { ActionResult } from "@/lib/action-types";
-import { getViewer } from "@/lib/auth";
+import { getViewer, noteMfaAttempt } from "@/lib/auth";
 import { decryptBankAccount, encryptBankAccount, type BankAccount } from "@/lib/crypto/bank";
 import { appBaseUrl } from "@/lib/env";
 import { sendMail } from "@/lib/mail/send";
@@ -106,6 +106,8 @@ export async function removeTotp(form: FormData): Promise<ActionResult> {
   const { data } = await supabase.auth.mfa.listFactors();
   const factor = data?.totp[0];
   if (!factor) return { ok: false, error: "認証アプリが登録されていません" };
+  const limited = await noteMfaAttempt(supabase);
+  if (limited) return { ok: false, error: limited };
   const verified = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code });
   if (verified.error) return { ok: false, error: "コードが違うか、期限が切れています" };
   const { error } = await supabase.auth.mfa.unenroll({ factorId: factor.id });
