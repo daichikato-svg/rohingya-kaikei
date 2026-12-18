@@ -33,3 +33,22 @@ export const purgeImages = defineAction("admin", z.object({}), async () => {
   }
   return { message: `${count}枚の画像を削除しました` };
 });
+
+export const purgeUnregisteredFiles = defineAction("admin", z.object({}), async () => {
+  // 対象は毎回DBで判定し直す（画面から渡されたパスは使わない）
+  const targets = await rpc("list_unregistered_files");
+  if (!targets.length) throw new UserError("対象のファイルはありません");
+  const storage = createAdminClient().storage;
+  let count = 0;
+  for (const bucket of new Set(targets.map((t) => t.bucket))) {
+    const paths = targets.filter((t) => t.bucket === bucket).map((t) => t.path);
+    const { error } = await storage.from(bucket).remove(paths);
+    if (error) {
+      await rpc("log_unregistered_files_purged", { p_count: count });
+      throw new UserError("一部のファイルを削除できませんでした。もう一度お試しください");
+    }
+    count += paths.length;
+  }
+  await rpc("log_unregistered_files_purged", { p_count: count });
+  return { message: `${count}件のファイルを削除しました` };
+});

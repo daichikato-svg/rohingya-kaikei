@@ -269,6 +269,15 @@ test("保管期間を過ぎた画像だけを削除し、記録は残す", async
   expect(sql("select bucket_id, count(*) from storage.objects group by 1")).toBe("payment-proofs|1");
   expect(sql("select count(*) from public.expense_receipts where purged_at is not null")).toBe("1");
   expect(sql("select count(*), sum(signed_amount) from public.accounting_transactions")).toBe(ledger);
+
+  // 保存されたが登録されなかったファイルは、1日たつと消せる（登録済みのものは対象にならない）
+  await expect(admin.getByText("登録されなかったファイルはありません")).toBeVisible();
+  sql("insert into storage.objects (bucket_id, name, created_at) values ('receipts', '00000000-0000-4000-8000-000000000001/00000000-0000-4000-8000-0000000000ff/orphan.jpg', now() - interval '2 days')");
+  await admin.reload();
+  await admin.getByRole("button", { name: "1件をまとめて削除する" }).click();
+  await confirmDialog(admin, "削除する");
+  await expect(admin.getByText("登録されなかったファイルはありません")).toBeVisible();
+  expect(sql("select bucket_id, count(*) from storage.objects group by 1")).toBe("payment-proofs|1");
 });
 
 test("iPhone の幅で横スクロールが出ない", async () => {

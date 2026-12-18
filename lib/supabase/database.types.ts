@@ -694,8 +694,16 @@ isOneToOne: true
               "base_date": string,"bucket": string,"kind": string,"label": string,"path": string
             }[]
                            },
+"list_unregistered_files":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "bucket": string,"path": string,"uploaded_at": string
+            }[]
+                           },
 "log_login":
 { Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"log_unregistered_files_purged":
+{ Args: { "p_count": number }; Returns: undefined
                            },
 "mark_images_purged":
 { Args: { "p_paths": (string)[] }; Returns: number

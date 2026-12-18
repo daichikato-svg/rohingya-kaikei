@@ -78,5 +78,21 @@ select is((select count(*)::int from notifications where type = 'notice_importan
 
 select pg_temp.login('ad', 'aal2');
 select is((select count(*)::int from list_expired_images()), 0, '期間を過ぎた画像はない');
+-- 登録されなかったファイル：1日以上たった未登録のものだけを、管理者だけが見られる
+select pg_temp.logout();
+insert into storage.objects (bucket_id, name, created_at) values
+  ('receipts', 'orphan/old.jpg', now() - interval '2 days'),
+  ('receipts', 'orphan/new.jpg', now() - interval '1 hour'),
+  ('manual-receipts', 'orphan/old.pdf', now() - interval '3 days');
+insert into public.manual_expenses (category_id, title, paid_on, amount, receipt_path, created_by)
+  values (pg_temp.cat('manual_expense', '会場費'), '登録済み', pg_temp.today(), 100, 'orphan/old.pdf', pg_temp.uid('ad'));
+select pg_temp.login('ad', 'aal2');
+select is((select string_agg(bucket || ':' || path, ',') from list_unregistered_files()), 'receipts:orphan/old.jpg', '1日以上たった未登録のファイルだけが対象');
+select lives_ok($$select log_unregistered_files_purged(1)$$, '削除の件数を操作履歴に残せる');
+select is((select (after ->> 'count') from audit_logs where action = 'images.purge_unregistered'), '1', '操作履歴に件数が残る');
+select pg_temp.login('ad', 'aal1');
+select throws_ok($$select * from list_unregistered_files()$$, '42501', null, 'aal1 の管理者は見られない');
+select pg_temp.login('t1', 'aal2');
+select throws_ok($$select * from list_unregistered_files()$$, '42501', null, '会計担当者は見られない');
 select * from finish();
 rollback;

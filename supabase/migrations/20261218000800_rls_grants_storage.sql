@@ -110,3 +110,29 @@ create policy "kaikei: read own or treasury" on storage.objects for select to au
   or (bucket_id = 'receipts' and (select public.can_treasury()) and case
         when (storage.foldername(name))[2] ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
         then public.is_submitted_expense(((storage.foldername(name))[2])::uuid) else false end));
+
+-- 保存されたが登録されなかったファイル（アップロードの途中でタブを閉じた場合など）。
+-- どの表にも載らないので保管期間の整理の対象にならず、個人情報が残り続けるため、1日以上たったものを管理者が消す
+create function public.list_unregistered_files() returns table (bucket text, path text, uploaded_at timestamptz)
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  perform private.require_admin();
+  return query
+    select o.bucket_id::text, o.name, o.created_at from storage.objects o
+    where o.bucket_id in ('receipts', 'payment-proofs', 'manual-receipts') and o.created_at < now() - interval '1 day'
+      and not public.is_registered_file(case o.bucket_id when 'receipts' then 'receipt' when 'payment-proofs' then 'proof' else 'manual' end, o.name)
+    order by o.created_at limit 500;
+end $$;
+
+-- Storage から消した後に呼ぶ（操作履歴に件数だけ残す）
+create function public.log_unregistered_files_purged(p_count integer) returns void
+language plpgsql security definer set search_path = '' as $$
+declare v_uid uuid := private.require_admin();
+begin
+  if p_count is null or p_count <= 0 then return; end if;
+  perform private.write_audit_log(v_uid, 'images.purge_unregistered', 'storage', null, null, jsonb_build_object('count', p_count));
+end $$;
+
+-- 上で全関数の権限を外した後に作った関数なので、ここでも未ログインから外す（Supabase の既定では anon にも付く）
+revoke execute on function public.list_unregistered_files(), public.log_unregistered_files_purged(integer) from public, anon;
+grant execute on function public.list_unregistered_files(), public.log_unregistered_files_purged(integer) to authenticated;
