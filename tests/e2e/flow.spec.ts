@@ -55,6 +55,17 @@ test("口座を登録する（末尾4桁だけ表示）", async () => {
   await expect(member.getByText("7654321")).toHaveCount(0);
   await member.getByRole("button", { name: "登録内容をすべて表示する" }).click();
   await expect(member.getByText("7654321")).toBeVisible();
+  // 変更するときは、口座番号以外の今の内容が入っている。口座番号は画面に出さない
+  await member.goto("/mypage/bank");
+  await expect(member.getByLabel("金融機関名")).toHaveValue("架空銀行");
+  await expect(member.getByLabel("口座名義（カタカナ）")).toHaveValue("カクウ ハナコ");
+  await expect(member.getByLabel("口座番号")).toHaveValue("");
+  await expect(member.getByText("末尾 4321")).toBeVisible();
+  expect(await member.content()).not.toContain("7654321");
+  // 7桁未満は受け付けない（平文で残す末尾4桁が全桁になるため）
+  await member.getByLabel("口座番号").fill("4321");
+  await member.getByRole("button", { name: "保存する" }).click();
+  await expect(member.getByText("口座番号を7桁（ゆうちょ銀行は8桁）の数字で入力してください")).toBeVisible();
 });
 
 test("経費を申請する（領収書つき）", async () => {

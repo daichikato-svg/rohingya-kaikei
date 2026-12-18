@@ -145,3 +145,19 @@ test("認証コードを入れ直すと投稿が続き、許可したアドレ�
   await member.goto("/");
   await expect(member.getByText("合宿の精算について")).toBeVisible();
 });
+
+test("認証コードを入れる前に通知から会計管理画面を開くと、コードの入力後にそのページへ戻る", async ({ browser }) => {
+  test.setTimeout(90_000);
+  // 新しくログインした直後（aal1）の会計担当者。通知は会員画面の一覧から開く
+  const fresh = await openAs(browser, "treasurer");
+  sql(`insert into public.notifications (user_id, type, title, body, link)
+       select id, 'test', '会員の確認のお願い', '会員一覧を確認してください', '/treasury/members' from public.profiles where login_email = 'test-treasurer@keio.jp'`);
+  await fresh.goto("/notifications");
+  await fresh.getByRole("link", { name: /会員の確認のお願い/ }).click();
+  await fresh.waitForURL("**/mfa?next=%2Ftreasury%2Fmembers");
+  await fresh.waitForTimeout(31_000 - (Date.now() % 30_000));
+  await fresh.getByRole("textbox", { name: "認証コード" }).fill(totp(secret));
+  await fresh.getByRole("button", { name: "確認する" }).click();
+  await fresh.waitForURL("**/treasury/members");
+  await fresh.context().close();
+});

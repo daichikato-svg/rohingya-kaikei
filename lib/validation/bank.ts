@@ -9,7 +9,8 @@ export const bankSchema = z.object({
   accountType: z.enum(ACCOUNT_TYPES, "預金種別を選んでください"),
   accountNumber: z.preprocess(
     (v) => String(v ?? "").trim().replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xfee0)),
-    z.string().regex(/^\d{4,8}$/, "口座番号を数字で入力してください"),
+    // 7桁（ゆうちょ銀行は8桁）。短い番号は、平文で残す末尾4桁が全桁になってしまうので受け付けない
+    z.string().regex(/^\d{7,8}$/, "口座番号を7桁（ゆうちょ銀行は8桁）の数字で入力してください"),
   ),
   accountHolder: requiredText(60, "口座名義を入力してください"),
 });
