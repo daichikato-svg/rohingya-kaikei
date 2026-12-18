@@ -213,6 +213,7 @@ test("手動の支出を登録し、領収書を付ける", async () => {
   await treasurer.getByLabel("詳細名").fill("会場の使用料");
   await treasurer.getByLabel("金額（円）").fill("3000");
   await treasurer.getByRole("button", { name: "登録する" }).click();
+  await treasurer.getByRole("alertdialog").getByRole("button", { name: "記録する", exact: true }).click();
   // 登録するとその支出の詳細画面が開き、そのまま領収書を添付できる
   await treasurer.waitForURL(/\/treasury\/ledger\/[0-9a-f-]{36}$/);
   await expect(treasurer.getByText("会場の使用料").first()).toBeVisible();

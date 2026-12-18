@@ -52,8 +52,10 @@ select pg_temp.login('ad', 'aal2');
 select throws_ok($$select approve_login_email_change(pg_temp.uid('m2'), 'a@gmail.com')$$, '@keio.jp のアドレスを入力してください', 'keio.jp 以外には変えられない');
 select approve_login_email_change(pg_temp.uid('m2'), 'other@keio.jp');
 select pg_temp.logout();
+select is((select count(*)::int from audit_logs where action = 'member.login_email'), 0, '承認しただけでは、変更したと記録しない');
 update auth.users set email = 'other@keio.jp' where id = pg_temp.uid('m2');
 select is((select login_email from profiles where id = pg_temp.uid('m2')), 'other@keio.jp', '管理者の承認後に変わる');
+select is((select actor_id::text || ' ' || (after ->> 'email') from audit_logs where action = 'member.login_email'), pg_temp.uid('ad')::text || ' other@keio.jp', '実際に変わったときに、承認した管理者の操作として記録する');
 
 -- メールの送信待ち
 select is((select count(*)::int from claim_emails(1000) c) > 0 and (select count(*)::int from claim_emails(1000)) = 0, true, '同じメールを2回取り出さない');

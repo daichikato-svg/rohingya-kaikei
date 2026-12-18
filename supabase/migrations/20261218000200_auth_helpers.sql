@@ -156,11 +156,14 @@ create trigger on_auth_user_created after insert on auth.users for each row exec
 
 -- ログイン用アドレスの変更を profiles に反映する（変更は管理者の操作だけで行う）
 create function private.handle_user_email_change() returns trigger language plpgsql security definer set search_path = '' as $$
+declare v_approver uuid;
 begin
   if not private.is_keio_email(new.email) then
     raise exception 'keio.jp 以外のアドレスには変更できません';
   end if;
-  if not exists (select 1 from private.login_email_approvals where user_id = new.id and new_email = lower(new.email) and created_at > now() - interval '10 minutes') then
+  select approved_by into v_approver from private.login_email_approvals
+    where user_id = new.id and new_email = lower(new.email) and created_at > now() - interval '10 minutes';
+  if not found then
     raise exception 'ログイン用アドレスは管理者だけが変更できます';
   end if;
   delete from private.login_email_approvals where user_id = new.id;
@@ -168,11 +171,15 @@ begin
   -- 新しいアドレスで最初にログインしたときに、Supabase が同じメールの会員へ紐付け直す
   delete from auth.identities where user_id = new.id and provider = 'google';
   update public.profiles set login_email = lower(new.email), updated_at = now() where id = new.id;
+  -- 実際に変わったときに記録する（承認だけで Auth の変更が失敗したときに、変わったと残さないため）
+  perform private.write_audit_log(v_approver, 'member.login_email', 'profiles', new.id::text,
+    jsonb_build_object('email', lower(old.email)), jsonb_build_object('email', lower(new.email)));
   return new;
 end $$;
 create table private.login_email_approvals (
   user_id uuid primary key references public.profiles (id),
   new_email text not null,
+  approved_by uuid not null references public.profiles (id),
   created_at timestamptz not null default now()
 );
 create trigger on_auth_user_email_changed after update of email on auth.users

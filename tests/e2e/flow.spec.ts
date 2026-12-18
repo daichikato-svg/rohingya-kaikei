@@ -173,6 +173,7 @@ test("収入登録・期首残高・訂正が、概要・収支・報告に同�
   await treasurer.getByLabel("詳細名").fill("模擬店の売上");
   await treasurer.getByLabel("金額（円）").fill("30000");
   await treasurer.getByRole("button", { name: "登録する" }).click();
+  await treasurer.getByRole("alertdialog").getByRole("button", { name: "記録する", exact: true }).click();
   await treasurer.waitForURL("**/treasury/ledger");
   await treasurer.getByRole("link", { name: "模擬店の売上" }).click();
   await treasurer.getByLabel("正しい金額（円）").fill("20000");

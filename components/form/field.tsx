@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useId, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, type ReactNode, type RefObject } from "react";
 import styles from "./field.module.css";
 
 export const FieldErrors = createContext<Record<string, string>>({});
@@ -23,7 +23,18 @@ export function Field({ name, label, hint, required, children }: { name: string;
   );
 }
 
-export function FieldError({ name }: { name: string }) {
+/** 入力欄の外にまとめて出すエラー（選択肢の一覧など）。id を付けて、まとまりの aria-describedby から指す */
+export function FieldError({ name, id }: { name: string; id?: string }) {
   const error = useContext(FieldErrors)[name];
-  return error ? <p className={styles.error}>{error}</p> : null;
+  return error ? <p id={id} className={styles.error}>{error}</p> : null;
+}
+
+/** 入力エラーが出たら、最初のエラーの欄に移動する（スマホでは画面の外のエラーに気づきにくいため） */
+export function useFocusFirstError(form: RefObject<HTMLFormElement | null>, fields: Record<string, string>) {
+  useEffect(() => {
+    if (!Object.keys(fields).length) return;
+    const target = form.current?.querySelector<HTMLElement>('[aria-invalid="true"]');
+    target?.focus();
+    target?.scrollIntoView({ block: "center" });
+  }, [form, fields]);
 }

@@ -4,7 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { sendMail } from "./send";
 import { renderMail } from "./templates";
 
-const payload = z.object({ name: z.string(), title: z.string(), body: z.string(), link: z.string() });
+const payload = z.object({ name: z.string(), title: z.string(), body: z.string(), link: z.string().nullable() });
 
 /**
  * 送信待ちのメールを送る。操作の応答を返した後に呼ばれる。

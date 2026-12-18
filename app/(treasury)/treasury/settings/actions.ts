@@ -3,10 +3,9 @@
 import { z } from "zod";
 import { defineAction, rpc, UserError } from "@/lib/action";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { checkbox, optionalId, optionalText, requiredText } from "@/lib/validation/fields";
+import { balanceYen, checkbox, optionalId, optionalText, requiredText } from "@/lib/validation/fields";
 
-const balance = z.preprocess((v) => String(v ?? "").replace(/[,，\s]/g, ""), z.string().regex(/^\d{1,9}$/, "0円以上の整数で入力してください").transform(Number));
-export const setOpeningBalance = defineAction("treasurer", z.object({ year: z.coerce.number().int().min(2000).max(2200), amount: balance, note: optionalText(500) }), async (v) => {
+export const setOpeningBalance = defineAction("treasurer", z.object({ year: z.coerce.number().int().min(2000).max(2200), amount: balanceYen, note: optionalText(500) }), async (v) => {
   await rpc("set_opening_balance", { p_year: v.year, p_amount: v.amount, p_note: v.note });
   return { message: `${v.year}年度の期首残高を登録しました` };
 });

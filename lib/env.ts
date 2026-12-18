@@ -9,4 +9,8 @@ export const supabaseKey = () =>
   required("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY);
 /** production と明示したときだけ本番扱いにする。設定漏れのときは会員にメールを送らない側に倒す */
 export const isProduction = () => process.env.APP_ENV === "production";
-export const appBaseUrl = () => (process.env.APP_BASE_URL || "http://localhost:3000").replace(/\/$/, "");
+/** メールに載せるアプリの URL。本番で未設定だと全員に localhost のリンクを送ってしまうので、送らずに止める */
+export const appBaseUrl = () => {
+  const value = process.env.APP_BASE_URL || (isProduction() ? "" : "http://localhost:3000");
+  return required("APP_BASE_URL", value).replace(/\/$/, "");
+};

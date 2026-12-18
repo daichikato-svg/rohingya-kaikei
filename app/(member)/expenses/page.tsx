@@ -19,7 +19,7 @@ export default async function ExpensesPage({ searchParams }: { searchParams: Pro
   const page = parsePage((await searchParams).page);
   const supabase = await createClient();
   const rows = must(
-    await supabase.from("expense_requests").select("id, used_on, requested_amount, project_name, status, categories(name)").eq("applicant_id", viewer.id).is("deleted_at", null).order("created_at", { ascending: false }).range(...pageRange(page)),
+    await supabase.from("expense_requests").select("id, used_on, requested_amount, project_name, status, categories(name)").eq("applicant_id", viewer.id).is("deleted_at", null).order("created_at", { ascending: false }).order("id").range(...pageRange(page)),
   );
   return (
     <Page title="経費申請" action={<Button asChild><Link href="/expenses/new">新しく申請する</Link></Button>}>

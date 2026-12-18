@@ -71,6 +71,14 @@ select set_eq($$select title from notifications where type = 'expense_payment_ch
 select is((select count(*)::int from email_outbox where template = 'expense_payment_changed'), 2, '振込の訂正・取消はメールでも知らせる');
 select pg_temp.login('t1', 'aal2');
 
+-- 承認額を下げて振込済みになったら「振込完了」を知らせる
+select change_approved_amount(pg_temp.e('a'), 2, '実費に合わせる');
+select is(pg_temp.st('a'), 'paid', '承認額を振込済みの額まで下げると振込済みになる');
+select pg_temp.logout();
+select is((select count(*)::int from notifications where type = 'expense_amount_changed' and user_id = pg_temp.uid('m1')), 1, '承認額の変更を申請者に知らせる');
+select is((select count(*)::int from notifications where type = 'expense_paid' and user_id = pg_temp.uid('m1')), 2, '承認額の変更で振込済みになっても振込完了を知らせる');
+select pg_temp.login('t1', 'aal2');
+
 -- 自己承認
 select save_my_bank_account(repeat('A', 60), 1::smallint, '9999');
 insert into ctx select 'self', save_expense(null, pg_temp.cat('expense_type', '館林訪問の交通費'), pg_temp.today(), null, null, 100, null);

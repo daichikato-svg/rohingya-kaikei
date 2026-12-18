@@ -96,9 +96,9 @@ GitHub の Settings → Branches で、`main` と `develop` に「PR を必須�
 2. Project Settings → API から URL・publishable key・secret key を控える。
 3. Authentication → Providers → Google を有効にし、Google Cloud で作ったクライアントID・シークレットを入れる。
 4. Authentication → URL Configuration
-   - dev：Site URL は develop ブランチの Vercel URL。Redirect URLs に `http://localhost:3000/**` と develop ブランチの URL を追加
+   - dev：Site URL は develop ブランチの Vercel URL。Redirect URLs に `http://localhost:3000/**`、develop ブランチの URL、機能ブランチのプレビュー URL（例：`https://rohingya-kaikei-*-<Vercel のチーム名>.vercel.app/**`）を追加。プレビュー URL を入れないと、機能ブランチのプレビューではログインが失敗する
    - prod：Site URL は本番 URL。Redirect URLs に本番 URL を追加
-5. Authentication → Hooks → Before User Created に `hook_before_user_created` を登録（フェーズ2のマイグレーション後）。
+5. Authentication → Hooks → Before User Created に `hook_before_user_created` を登録（マイグレーションを適用した後）。
 6. Authentication → Providers → **Email を無効にする**（ログインは Google だけ）。
 7. Authentication → Multi-Factor で TOTP を有効にする。
 8. Storage のバケットはマイグレーションで作成する（`docs/db-design.md`）。

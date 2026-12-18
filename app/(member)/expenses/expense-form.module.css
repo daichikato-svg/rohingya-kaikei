@@ -3,6 +3,12 @@
 .form {
   @apply flex flex-col gap-4;
 }
+.projectFields {
+  @apply flex flex-col gap-4;
+}
+.projectFields[hidden] {
+  @apply hidden;
+}
 .actions {
   @apply flex gap-2;
 }

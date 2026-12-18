@@ -25,7 +25,12 @@ export default async function NewEntryPage({ searchParams }: { searchParams: Sea
           : "団体のお金から直接払ったものだけを登録します。会員が立て替えた分は、経費申請で精算してください。領収書は登録後に詳細画面から添付できます。"}
       </Alert>
       <Card>
-        <ActionForm action={createEntry} hidden={{ direction: income ? "income" : "expense", key: randomUUID() }} submitLabel="登録する">
+        <ActionForm
+          action={createEntry}
+          hidden={{ direction: income ? "income" : "expense", key: randomUUID() }}
+          submitLabel="登録する"
+          confirm={{ title: "台帳に記録しますか？", description: "記録した取引は削除できません。誤りは取消・訂正で直します。", label: "記録する" }}
+        >
           <SelectField name="categoryId" label="区分" required options={toOptions(categories)} />
           <TextField name="title" label="詳細名" required maxLength={100} />
           <DateField name="date" label={income ? "入金日" : "支払日"} required defaultValue={todayJst()} max={todayJst()} />

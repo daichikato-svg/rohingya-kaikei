@@ -56,6 +56,21 @@ it("メールにはリンクと結果だけを書く", () => {
   expect(mail.text).toContain("\nhttps://example.com/expenses/1\n");
 });
 
+it("リンクのいらないメール（利用停止の連絡など）にはリンクを載せない", () => {
+  vi.stubEnv("APP_BASE_URL", "https://example.com");
+  const mail = renderMail({ name: "架空 花子", title: "アカウントの利用が停止されました", body: "詳しくは会計担当者に連絡してください。", link: null });
+  expect(mail.text).not.toContain("アプリで確認する");
+  expect(mail.text).not.toContain("https://");
+});
+
+it("本番で APP_BASE_URL が未設定なら、localhost のリンクを送らずに止める", () => {
+  vi.stubEnv("APP_ENV", "production");
+  vi.stubEnv("APP_BASE_URL", "");
+  expect(() => renderMail({ name: "架空 花子", title: "t", body: "b", link: "/" })).toThrow(/APP_BASE_URL/);
+  vi.stubEnv("APP_ENV", "development");
+  expect(renderMail({ name: "架空 花子", title: "t", body: "b", link: "/" }).text).toContain("http://localhost:3000/");
+});
+
 it("台帳の取引名", () => {
   const base = { categories: { name: "その他" }, income_records: null, manual_expenses: null, expense_requests: null, collection_members: null };
   expect([

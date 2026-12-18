@@ -19,6 +19,11 @@ export const yen = z.preprocess(
     .transform(Number)
     .pipe(z.number().min(1, "1円以上で入力してください").max(99_999_999, "金額が大きすぎます")),
 );
+/** 期首残高。0円も許す。全角数字とカンマも受け付ける */
+export const balanceYen = z.preprocess(
+  (v) => toHalf(text(v)).replace(/[,，\s]/g, ""),
+  z.string().regex(/^\d{1,9}$/, "0円以上の整数で入力してください").transform(Number),
+);
 export const optionalYen = z.preprocess((v) => text(v) || null, yen.nullable());
 
 export const date = z.iso.date("日付を入力してください");

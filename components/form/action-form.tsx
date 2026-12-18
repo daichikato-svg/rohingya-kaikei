@@ -7,7 +7,7 @@ import { Button, type ButtonVariant } from "@/components/ui/button";
 import { Alert } from "@/components/ui/data";
 import { Dialog, DialogActions } from "@/components/ui/dialog";
 import type { Action, ActionResult } from "@/lib/action-types";
-import { FieldErrors } from "./field";
+import { FieldErrors, useFocusFirstError } from "./field";
 import { MfaDialog } from "./mfa-dialog";
 import styles from "./action-form.module.css";
 
@@ -38,6 +38,7 @@ export function ActionForm({ action, submitLabel, confirm, variant = "primary", 
   const [error, setError] = useState("");
   const [confirming, setConfirming] = useState<FormData | null>(null);
   const [mfa, setMfa] = useState<FormData | null>(null);
+  useFocusFirstError(ref, fields);
 
   function run(form: FormData) {
     start(async () => {

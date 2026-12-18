@@ -152,7 +152,9 @@ begin
   if p_status in ('active', 'suspended') then
     perform private.enqueue_mail(p_user, 'status_changed',
       case p_status when 'active' then 'アカウントの利用が再開されました' else 'アカウントの利用が停止されました' end,
-      case p_status when 'active' then '再びログインして利用できます。' else '利用を停止しました。詳しくは会計担当者に連絡してください。' end, '/');
+      case p_status when 'active' then '再びログインして利用できます。' else '利用を停止しました。詳しくは会計担当者に連絡してください。' end,
+      -- 停止中はアプリを開いても使えないので、リンクを載せない
+      case p_status when 'active' then '/' end);
   end if;
 end $$;
 
@@ -165,10 +167,9 @@ begin
   select login_email into v_old from public.profiles where id = p_user;
   if v_old is null then perform private.fail('会員が見つかりません'); end if;
   if exists (select 1 from public.profiles where login_email = v_new) then perform private.fail('このアドレスはすでに登録されています'); end if;
-  insert into private.login_email_approvals (user_id, new_email) values (p_user, v_new)
-    on conflict (user_id) do update set new_email = excluded.new_email, created_at = now();
-  perform private.write_audit_log(v_uid, 'member.login_email', 'profiles', p_user::text,
-    jsonb_build_object('email', v_old), jsonb_build_object('email', v_new));
+  -- 操作履歴は、Auth のアドレスが実際に変わったときにトリガーが書く
+  insert into private.login_email_approvals (user_id, new_email, approved_by) values (p_user, v_new, v_uid)
+    on conflict (user_id) do update set new_email = excluded.new_email, approved_by = excluded.approved_by, created_at = now();
 end $$;
 
 -- 設定 -----------------------------------------------------------------------

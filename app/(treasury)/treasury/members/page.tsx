@@ -24,7 +24,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Sear
   let query = supabase.from("profiles").select("id, full_name, grade, cohort, status, user_roles!user_roles_user_id_fkey(role), bank_accounts(account_last4)");
   if (q.name) query = query.ilike("full_name", `%${q.name.replace(/[\\%_]/g, "\\$&")}%`);
   if (q.status && q.status in memberStatus) query = query.eq("status", q.status as Enums<"member_status">);
-  const all = must(await query.order("status").order("full_name").range(...pageRange(page)));
+  const all = must(await query.order("status").order("full_name").order("id").range(...pageRange(page)));
   return (
     <Page title="会員">
       <Filter active={!!(q.name || q.status)}>

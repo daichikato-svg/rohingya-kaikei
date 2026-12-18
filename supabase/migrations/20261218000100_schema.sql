@@ -117,6 +117,7 @@ create table public.expense_requests (
   status public.expense_status not null default 'draft',
   is_overdue boolean not null default false,
   submitted_at timestamptz,
+  last_submitted_at timestamptz, -- 差し戻し後に出し直した日時（一覧の並び順用。期限超過の判定は submitted_at）
   approved_at timestamptz,
   approved_by uuid references public.profiles (id),
   is_self_approved boolean not null default false,

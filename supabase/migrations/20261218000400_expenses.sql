@@ -109,7 +109,7 @@ begin
   perform private.enforce_rate_limit(v_uid, 'expense.submit', 30);
   perform private.assert_expense_complete(v);
   -- 期限は最初の提出日で判定する（差し戻しで期限超過にならないように）
-  update public.expense_requests set status = 'submitted', submitted_at = coalesce(submitted_at, now()), updated_at = now(),
+  update public.expense_requests set status = 'submitted', submitted_at = coalesce(submitted_at, now()), last_submitted_at = now(), updated_at = now(),
     is_overdue = private.is_overdue(used_on, coalesce((submitted_at at time zone 'Asia/Tokyo')::date, private.today())) where id = p_id;
   perform private.snapshot_expense(p_id, v_uid);
   perform private.log_expense_event(p_id, v.status, 'submitted', v_uid);
@@ -268,7 +268,12 @@ begin
   perform private.log_expense_event(p_id, v.status, v.status, v_uid, v_reason, v.approved_amount, p_amount);
   perform private.write_audit_log(v_uid, 'expense.change_amount', 'expense_requests', p_id::text,
     jsonb_build_object('approved_amount', v.approved_amount), jsonb_build_object('approved_amount', p_amount, 'reason', v_reason));
-  perform private.refresh_expense_status(p_id, v_uid, '承認額の変更');
+  -- 承認額を下げて振込済みになったときも、要件どおり「振込完了」を知らせる。それ以外はサイト内で知らせる
+  if private.refresh_expense_status(p_id, v_uid, '承認額の変更') = 'paid' and v.status <> 'paid' then
+    perform private.notify(v.applicant_id, 'expense_paid', '経費の振込が完了しました', '承認額が変更され、経費の振込が完了しました。', '/expenses/' || p_id, true);
+  else
+    perform private.notify(v.applicant_id, 'expense_amount_changed', '経費の承認額が変更されました', '経費の承認額が変更されました。申請の詳細で理由を確認してください。', '/expenses/' || p_id, false);
+  end if;
 end $$;
 
 create function public.record_expense_payment(p_id uuid, p_paid_on date, p_amount integer, p_key text) returns void

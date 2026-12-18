@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { bankSchema } from "@/lib/validation/bank";
-import { checkbox, date, optionalDate, optionalId, optionalText, pastDate, requiredText, yen } from "@/lib/validation/fields";
+import { balanceYen, checkbox, date, optionalDate, optionalId, optionalText, pastDate, requiredText, yen } from "@/lib/validation/fields";
 
 afterEach(() => void vi.useRealTimers());
 const message = (r: { success: boolean; error?: { issues: { message: string }[] } }) => r.error?.issues[0].message;
@@ -46,4 +46,9 @@ describe("口座", () => {
     for (const n of ["123", "123456789", "", "12a4567"]) expect(bankSchema.safeParse({ ...ok, accountNumber: n }).success, n).toBe(false);
   });
   it("決まった預金種別だけ", () => expect(message(bankSchema.safeParse({ ...ok, accountType: "定期" }))).toBe("預金種別を選んでください"));
+});
+
+it("期首残高は0円から受け付け、全角数字とカンマも読める", () => {
+  expect(["0", "１００，０００", "999,999,999"].map((v) => balanceYen.parse(v))).toEqual([0, 100000, 999999999]);
+  for (const bad of ["-1", "1.5", "1000000000", "", "abc"]) expect(balanceYen.safeParse(bad).success, bad).toBe(false);
 });

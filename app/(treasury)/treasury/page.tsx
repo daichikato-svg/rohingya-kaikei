@@ -22,7 +22,7 @@ export default async function TreasuryHome() {
     countExpenses("submitted", "reviewing"),
     countExpenses("approved"),
     supabase.rpc("collection_stats"),
-    supabase.from("expense_requests").select("id, used_on, requested_amount, status, applicant:profiles!expense_requests_applicant_id_fkey(full_name), categories(name)").is("deleted_at", null).not("status", "in", "(draft,withdrawn)").order("submitted_at", { ascending: false }).limit(5),
+    supabase.from("expense_requests").select("id, used_on, requested_amount, status, applicant:profiles!expense_requests_applicant_id_fkey(full_name), categories(name)").is("deleted_at", null).not("status", "in", "(draft,withdrawn)").order("last_submitted_at", { ascending: false }).order("id").limit(5),
     supabase.from("notices").select("id, title, created_at").eq("importance", "important").order("created_at", { ascending: false }).limit(3),
   ]);
   if (waiting.error || approved.error) throw new Error("query failed");

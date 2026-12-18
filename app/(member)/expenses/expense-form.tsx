@@ -4,7 +4,7 @@ import { FileText, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
-import { FieldErrors } from "@/components/form/field";
+import { FieldErrors, useFocusFirstError } from "@/components/form/field";
 import { FilePicker } from "@/components/form/file-picker";
 import { DateField, SelectField, TextareaField, TextField, YenField } from "@/components/form/inputs";
 import { Button } from "@/components/ui/button";
@@ -46,6 +46,7 @@ export function ExpenseForm({ types, initial, today, deadlineMonths, hasBank }: 
   // 途中で失敗してやり直したときに、下書きが2つできないように覚えておく
   const savedId = useRef(initial?.id ?? "");
   const form = useRef<HTMLFormElement>(null);
+  useFocusFirstError(form, fields);
   const needsProject = types.find((t) => t.id === typeId)?.requires_project ?? false;
   const isEdit = initial && initial.status !== "draft";
 
@@ -130,12 +131,11 @@ export function ExpenseForm({ types, initial, today, deadlineMonths, hasBank }: 
         <Card>
           <SelectField name="typeId" label="申請区分" required value={typeId} onChange={(e) => setTypeId(e.target.value)} options={types.map((t) => ({ value: t.id, label: t.name }))} />
           <DateField name="usedOn" label="利用日" required max={today} defaultValue={initial?.usedOn ?? ""} hint={`利用日から${deadlineMonths}か月以内が目安です。過ぎても申請できます。`} />
-          {needsProject && (
-            <>
-              <TextField name="project" label="プロジェクト名" required maxLength={100} defaultValue={initial?.project ?? ""} />
-              <TextareaField name="content" label="内容" required maxLength={500} defaultValue={initial?.content ?? ""} />
-            </>
-          )}
+          {/* 区分を切り替えて戻っても入力が消えないよう、外さずに隠す（不要な区分ではサーバーが値を使わない） */}
+          <div hidden={!needsProject} className={styles.projectFields}>
+            <TextField name="project" label="プロジェクト名" required maxLength={100} defaultValue={initial?.project ?? ""} />
+            <TextareaField name="content" label="内容" required maxLength={500} defaultValue={initial?.content ?? ""} />
+          </div>
           <YenField name="amount" label="申請金額" required defaultValue={initial?.amount ?? ""} />
           <TextareaField name="note" label="備考" maxLength={1000} defaultValue={initial?.note ?? ""} />
         </Card>

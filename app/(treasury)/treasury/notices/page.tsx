@@ -18,7 +18,7 @@ export default async function TreasuryNoticesPage({ searchParams }: { searchPara
   await requireTreasurer();
   const page = parsePage((await readSearch(searchParams)).page);
   const supabase = await createClient();
-  const rows = must(await supabase.from("notices").select("id, title, importance, author_name, created_at").order("created_at", { ascending: false }).range(...pageRange(page)));
+  const rows = must(await supabase.from("notices").select("id, title, importance, author_name, created_at").order("created_at", { ascending: false }).order("id").range(...pageRange(page)));
   return (
     <Page title="お知らせ" action={<Button asChild><Link href="/treasury/notices/new">投稿する</Link></Button>}>
       <Card>
