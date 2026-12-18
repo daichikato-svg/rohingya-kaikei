@@ -1,0 +1,55 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+
+const mocks = vi.hoisted(() => ({ rpc: vi.fn(), sendMail: vi.fn() }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ rpc: mocks.rpc }) }));
+vi.mock("@/lib/mail/send", () => ({ sendMail: mocks.sendMail }));
+const { flushOutbox } = await import("@/lib/mail/outbox");
+
+const row = (id: string, payload: unknown = { name: "n", title: "t", body: "b", link: "/" }) => ({ id, to_address: `${id}@keio.jp`, payload });
+let queue: ReturnType<typeof row>[][];
+const finished = () => mocks.rpc.mock.calls.filter(([name]) => name === "finish_email").map(([, a]) => [a.p_id, a.p_status, a.p_error]);
+const log = vi.spyOn(console, "error").mockImplementation(() => {});
+
+afterEach(() => vi.unstubAllEnvs());
+beforeEach(() => {
+  vi.clearAllMocks();
+  mocks.rpc.mockImplementation(async (name: string) => (name === "claim_emails" ? { data: queue.shift() ?? [], error: null } : { error: null }));
+  mocks.sendMail.mockResolvedValue("sent");
+});
+
+it("なくなるまで送り、結果を1通ずつ記録する", async () => {
+  queue = [[row("a"), row("b")], [row("c")]];
+  mocks.sendMail.mockResolvedValueOnce("sent").mockResolvedValueOnce("skipped");
+  await flushOutbox();
+  expect(finished()).toEqual([["a", "sent", null], ["b", "skipped", null], ["c", "sent", null]]);
+});
+
+it("1通の失敗はほかを止めず、同じ回では繰り返さない", async () => {
+  queue = [[row("a"), row("b")], [row("a")]];
+  mocks.sendMail.mockRejectedValueOnce(new Error("SMTP 550"));
+  await flushOutbox();
+  expect(finished().sort()).toEqual([["a", "error", "SMTP 550"], ["b", "sent", null]]);
+  expect(mocks.sendMail).toHaveBeenCalledTimes(2);
+});
+
+it("中身の壊れた行は送らない", async () => {
+  queue = [[row("a", { name: "n" })]];
+  await flushOutbox();
+  expect(mocks.sendMail).not.toHaveBeenCalled();
+  expect(finished()[0].slice(0, 2)).toEqual(["a", "error"]);
+});
+
+it("DBにつながらなくても、元の操作は失敗させない", async () => {
+  mocks.rpc.mockResolvedValue({ data: null, error: { code: "500" } });
+  await expect(flushOutbox()).resolves.toBeUndefined();
+  expect(log).toHaveBeenCalledOnce();
+});
+
+it("本番で APP_BASE_URL が未設定なら、取り出さずに送信待ちのまま残す", async () => {
+  vi.stubEnv("APP_ENV", "production");
+  vi.stubEnv("APP_BASE_URL", "");
+  queue = [[row("a")]];
+  await flushOutbox();
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  expect(log).toHaveBeenCalledWith("outbox flush skipped:", expect.stringContaining("APP_BASE_URL"));
+});

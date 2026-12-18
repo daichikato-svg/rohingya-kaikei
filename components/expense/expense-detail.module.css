@@ -1,0 +1,52 @@
+@reference "../../app/globals.css";
+
+.amounts {
+  @apply grid grid-cols-3 divide-x divide-border rounded-xl border border-border bg-card py-4 text-center;
+}
+.amounts > div {
+  @apply flex min-w-0 flex-col gap-1 px-1;
+}
+.amounts span {
+  @apply text-xs text-muted-foreground;
+}
+.amounts strong {
+  @apply text-base break-all tabular-nums md:text-xl;
+}
+.amounts .remaining {
+  @apply col-span-3 mt-4 flex-row items-center justify-center gap-3 border-t border-border pt-3 text-warning;
+}
+.amounts .remaining span {
+  @apply text-warning;
+}
+
+.receipts {
+  @apply grid grid-cols-3 gap-2 sm:grid-cols-4;
+}
+.receipt {
+  @apply flex min-w-0 flex-col items-center gap-1 rounded-lg border border-border p-1.5 text-center hover:border-ring;
+}
+.receipt img {
+  @apply aspect-square w-full rounded object-cover;
+}
+.receipt svg {
+  @apply aspect-square h-auto w-full p-6 text-muted-foreground;
+}
+.receipt small {
+  @apply w-full truncate text-xs text-muted-foreground;
+}
+.summary {
+  @apply flex min-h-11 cursor-pointer items-center text-sm font-medium text-primary;
+}
+
+.history {
+  @apply flex flex-col gap-4 border-l-2 border-border pl-4;
+}
+.event {
+  @apply font-medium;
+}
+.reason {
+  @apply mt-1 rounded-lg bg-muted p-2.5 whitespace-pre-wrap;
+}
+.when {
+  @apply mt-0.5 text-xs text-muted-foreground;
+}

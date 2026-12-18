@@ -1,0 +1,53 @@
+import type { Metadata } from "next";
+import { Card } from "@/components/ui/card";
+import { DataTable, Pager } from "@/components/ui/data";
+import { Filter, FilterItem } from "@/components/ui/filter";
+import { Input, Select } from "@/components/ui/input";
+import { Page } from "@/components/ui/layout";
+import { requireAdmin } from "@/lib/auth";
+import { dateTimeText } from "@/lib/format";
+import { auditLabel } from "@/lib/labels";
+import { PAGE_SIZE, pageRange, parsePage } from "@/lib/paging";
+import { must } from "@/lib/queries";
+import { readSearch, toQuery, type Search } from "@/lib/search";
+import { createClient } from "@/lib/supabase/server";
+import type { Json } from "@/lib/supabase/database.types";
+import styles from "./page.module.css";
+
+export const metadata: Metadata = { title: "操作履歴" };
+const isDate = (v?: string) => !!v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v));
+const values = (v: Json) => (v && typeof v === "object" && !Array.isArray(v) ? Object.entries(v).filter(([, x]) => x !== null).map(([k, x]) => `${k}: ${typeof x === "object" ? JSON.stringify(x) : x}`).join("\n") : "—");
+
+export default async function AuditPage({ searchParams }: { searchParams: Search }) {
+  await requireAdmin();
+  const q = await readSearch(searchParams);
+  const page = parsePage(q.page);
+  const supabase = await createClient();
+  let query = supabase.from("audit_logs").select(q.name ? "*, actor:profiles!inner(full_name)" : "*, actor:profiles(full_name)");
+  if (q.action && q.action in auditLabel) query = query.eq("action", q.action);
+  if (q.name) query = query.ilike("actor.full_name", `%${q.name.replace(/[\\%_]/g, "\\$&")}%`);
+  if (isDate(q.from)) query = query.gte("created_at", `${q.from}T00:00:00+09:00`);
+  if (isDate(q.to)) query = query.lte("created_at", `${q.to}T23:59:59.999+09:00`);
+  const all = must(await query.order("id", { ascending: false }).range(...pageRange(page)));
+  return (
+    <Page title="操作履歴" back={{ href: "/treasury/settings", label: "設定" }}>
+      <Filter active={["action", "name", "from", "to"].some((k) => q[k])}>
+        <FilterItem label="操作"><Select name="action" defaultValue={q.action ?? ""}><option value="">すべて</option>{Object.entries(auditLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></FilterItem>
+        <FilterItem label="操作者"><Input name="name" defaultValue={q.name} /></FilterItem>
+        <FilterItem label="開始日"><Input type="date" name="from" defaultValue={q.from} /></FilterItem>
+        <FilterItem label="終了日"><Input type="date" name="to" defaultValue={q.to} /></FilterItem>
+      </Filter>
+      <Card>
+        <DataTable rows={all.slice(0, PAGE_SIZE)} rowKey={(r) => String(r.id)} empty="操作履歴はありません" columns={[
+          { label: "日時", cell: (r) => dateTimeText(r.created_at) },
+          { label: "操作者", cell: (r) => r.actor?.full_name ?? "システム" },
+          { label: "操作", cell: (r) => auditLabel[r.action] ?? r.action },
+          { label: "対象", cell: (r) => <span className={styles.target}>{r.target_table}<br />{r.target_id}</span> },
+          { label: "変更前", cell: (r) => <span className={styles.values}>{values(r.before)}</span> },
+          { label: "変更後", cell: (r) => <span className={styles.values}>{values(r.after)}</span> },
+        ]} />
+      </Card>
+      <Pager page={page} hasNext={all.length > PAGE_SIZE} href={(p) => toQuery({ ...q, page: String(p) })} />
+    </Page>
+  );
+}

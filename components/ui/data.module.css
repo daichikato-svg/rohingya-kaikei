@@ -1,0 +1,149 @@
+@reference "../../app/globals.css";
+
+.stat {
+  @apply flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-card p-4;
+}
+.statLink {
+  @apply transition-colors hover:border-ring;
+}
+.statLabel {
+  @apply text-xs text-muted-foreground;
+}
+.statValue {
+  @apply text-lg font-bold break-all tabular-nums md:text-2xl;
+}
+.statNote {
+  @apply text-xs text-muted-foreground;
+}
+.success {
+  @apply text-success;
+}
+.danger {
+  @apply text-destructive;
+}
+.warning {
+  @apply text-warning;
+}
+
+.details {
+  @apply flex flex-col divide-y divide-border;
+}
+.detail {
+  @apply grid grid-cols-[7.5rem_minmax(0,1fr)] gap-3 py-2.5;
+}
+.detail dt {
+  @apply text-muted-foreground;
+}
+.detail dd {
+  @apply break-words whitespace-pre-wrap tabular-nums;
+}
+
+.empty {
+  @apply flex flex-col items-center gap-2 py-8 text-center text-sm text-muted-foreground;
+}
+.empty svg {
+  @apply size-7 opacity-60;
+}
+
+.alert {
+  @apply flex gap-2.5 rounded-lg p-3 text-sm leading-relaxed;
+}
+.alert svg {
+  @apply mt-0.5 size-4 shrink-0;
+}
+.alert-info {
+  @apply bg-secondary text-secondary-foreground;
+}
+.alert-warning {
+  @apply bg-warning-soft text-warning;
+}
+.alert-danger {
+  @apply bg-danger-soft text-destructive;
+}
+.alertTitle {
+  @apply font-bold;
+}
+
+.list {
+  @apply -mx-4 -my-2 flex flex-col divide-y divide-border md:-mx-5;
+}
+.item {
+  @apply flex min-h-14 items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-muted md:px-5;
+}
+.unread {
+  @apply bg-secondary/60;
+}
+.itemMain {
+  @apply flex min-w-0 flex-col gap-0.5;
+}
+.itemTitle {
+  @apply line-clamp-2 font-medium break-words;
+}
+.itemMeta {
+  @apply text-xs text-muted-foreground;
+}
+.itemAside {
+  @apply flex shrink-0 flex-col items-end gap-1;
+}
+.amount {
+  @apply font-bold tabular-nums;
+}
+
+.table {
+  @apply w-full border-collapse text-sm;
+}
+.table thead {
+  @apply sr-only;
+}
+.table tr {
+  @apply block border-b border-border py-3 last:border-b-0;
+}
+.table tbody,
+.table td {
+  @apply block;
+}
+.table td {
+  @apply grid grid-cols-[7rem_minmax(0,1fr)] gap-3 py-1 break-words;
+}
+.table td::before {
+  content: attr(data-label);
+  @apply text-xs leading-5 text-muted-foreground;
+}
+.numeric {
+  @apply tabular-nums;
+}
+
+@media (width >= 48rem) {
+  .table {
+    @apply table;
+  }
+  .table thead {
+    @apply not-sr-only table-header-group;
+  }
+  .table tbody {
+    @apply table-row-group;
+  }
+  .table tr {
+    @apply table-row;
+  }
+  .table th {
+    @apply border-b border-border px-2 py-2 text-left text-xs font-medium whitespace-nowrap text-muted-foreground;
+  }
+  .table td {
+    @apply table-cell px-2 py-2.5 align-middle;
+  }
+  .table td::before {
+    content: none;
+  }
+  .table th.numeric,
+  .table td.numeric {
+    @apply text-right whitespace-nowrap;
+  }
+}
+
+.pager {
+  @apply flex items-center justify-between text-sm text-muted-foreground;
+}
+.pager a {
+  @apply flex min-h-11 items-center font-medium text-primary;
+}

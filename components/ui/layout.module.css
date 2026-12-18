@@ -1,0 +1,59 @@
+@reference "../../app/globals.css";
+
+.page {
+  @apply flex flex-col gap-4 md:gap-5;
+}
+.narrow {
+  @apply max-w-2xl;
+}
+.header {
+  @apply flex flex-col gap-1;
+}
+.back {
+  @apply -ml-1 inline-flex min-h-10 w-fit items-center gap-0.5 text-sm text-muted-foreground hover:text-foreground;
+}
+.back svg {
+  @apply size-4;
+}
+.headline {
+  @apply flex flex-wrap items-center justify-between gap-3;
+}
+.title {
+  @apply text-xl font-bold md:text-2xl;
+}
+
+.stack {
+  @apply flex min-w-0 flex-col gap-4;
+}
+.tight {
+  @apply gap-2;
+}
+.row {
+  @apply flex flex-wrap items-center gap-2;
+}
+.between {
+  @apply justify-between;
+}
+
+.grid {
+  @apply grid gap-3;
+}
+.cols2 {
+  @apply sm:grid-cols-2;
+}
+.cols3 {
+  @apply grid-cols-2 lg:grid-cols-3;
+}
+.cols4 {
+  @apply grid-cols-2 lg:grid-cols-4;
+}
+.split {
+  @apply grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem];
+}
+
+.muted {
+  @apply text-sm leading-relaxed text-muted-foreground;
+}
+.userText {
+  @apply text-sm leading-relaxed break-words whitespace-pre-wrap;
+}

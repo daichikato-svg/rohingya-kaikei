@@ -1,0 +1,8 @@
+@reference "../../../../globals.css";
+
+.target {
+  @apply text-xs break-all text-muted-foreground;
+}
+.values {
+  @apply text-xs break-all whitespace-pre-wrap;
+}

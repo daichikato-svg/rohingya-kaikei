@@ -1,0 +1,35 @@
+@reference "../../app/globals.css";
+
+.side {
+  @apply flex flex-col gap-1;
+}
+.side .link {
+  @apply flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted;
+}
+.side .active {
+  @apply bg-secondary text-primary;
+}
+.link svg {
+  @apply size-5 shrink-0;
+}
+
+.tabs {
+  @apply fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-card md:hidden;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.tabs .link {
+  @apply flex min-h-14 flex-col items-center justify-center gap-1 text-[0.6875rem] font-medium text-muted-foreground;
+}
+.tabs .active {
+  @apply font-bold text-primary;
+}
+
+.bell {
+  @apply relative inline-flex size-11 items-center justify-center rounded-lg hover:bg-muted;
+}
+.bell svg {
+  @apply size-5;
+}
+.count {
+  @apply absolute top-1 right-0.5 min-w-4.5 rounded-full bg-destructive px-1 text-center text-[0.625rem] leading-4.5 font-bold text-primary-foreground;
+}

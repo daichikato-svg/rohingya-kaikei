@@ -1,0 +1,50 @@
+@reference "../../app/globals.css";
+
+.legend {
+  @apply text-foreground;
+}
+.empty {
+  @apply py-8 text-center text-sm text-muted-foreground;
+}
+.pie {
+  @apply flex flex-col items-center gap-4 sm:flex-row;
+}
+.pieChart {
+  @apply w-48 shrink-0;
+}
+.legendTable {
+  @apply w-full text-sm;
+}
+.legendTable td {
+  @apply py-1 tabular-nums;
+}
+.legendTable td:not(:first-child) {
+  @apply pl-2 text-right whitespace-nowrap;
+}
+.legendTable td:last-child {
+  @apply text-muted-foreground;
+}
+.legendTable i {
+  @apply mr-2 inline-block size-2.5 rounded-sm;
+}
+.slice1 {
+  background: var(--chart-1);
+}
+.slice2 {
+  background: var(--chart-2);
+}
+.slice3 {
+  background: var(--chart-3);
+}
+.slice4 {
+  background: var(--chart-4);
+}
+.slice5 {
+  background: var(--chart-5);
+}
+.slice6 {
+  background: var(--chart-6);
+}
+.slice7 {
+  background: var(--chart-7);
+}

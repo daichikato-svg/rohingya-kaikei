@@ -1,0 +1,20 @@
+@reference "../../app/globals.css";
+
+.badge {
+  @apply inline-flex w-fit shrink-0 items-center rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap;
+}
+.neutral {
+  @apply bg-muted text-muted-foreground;
+}
+.info {
+  @apply bg-secondary text-secondary-foreground;
+}
+.success {
+  @apply bg-success-soft text-success;
+}
+.warning {
+  @apply bg-warning-soft text-warning;
+}
+.danger {
+  @apply bg-danger-soft text-destructive;
+}

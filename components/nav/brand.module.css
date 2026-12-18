@@ -1,0 +1,14 @@
+@reference "../../app/globals.css";
+
+.brand {
+  @apply flex flex-col leading-tight;
+}
+.org {
+  @apply text-[0.6875rem] text-muted-foreground;
+}
+.name {
+  @apply flex items-center gap-2 text-base font-bold text-primary;
+}
+.sub {
+  @apply rounded bg-primary px-1.5 py-0.5 text-[0.625rem] text-primary-foreground;
+}

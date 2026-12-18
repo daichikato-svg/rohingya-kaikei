@@ -1,0 +1,214 @@
+# 環境構築手順（dev / prod）
+
+アカウントはすべて**サークル共有のGmail**で作ります。個人のアカウントでは作りません。
+
+## 1. 用意するアカウント
+
+| サービス | 用途 | dev / prod |
+| --- | --- | --- |
+| Gmail（サークル共有） | 各サービスの登録、メール送信 | 共通 |
+| GitHub（Organization） | コード管理、Actions | 共通（ブランチで分ける） |
+| Supabase | DB・認証・ファイル | プロジェクトを2つ（dev / prod） |
+| Vercel | 公開 | 1プロジェクト（Preview = dev、Production = prod） |
+| Google Cloud | Googleログイン | プロジェクトを2つ（dev / prod） |
+
+> **リポジトリは公開にした**（`docs/requirements.md` の決定事項）。公開リポジトリなら、Vercel の無料プラン（Hobby）でも公開でき（[Vercel の資料](https://vercel.com/docs/git)）、GitHub の無料プランでもブランチ保護が使える（[GitHub の資料](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/managing-a-branch-protection-rule)）。
+>
+> 公開リポジトリには、パスワード・鍵・本番のデータ・バックアップを置かない。コミットの作者のメールアドレスも公開されるので、GitHub の noreply アドレス（`<番号>+<ユーザー名>@users.noreply.github.com`）でコミットする。
+
+## 2. PCに入れるもの（Linux）
+
+- Git、Node.js（LTS版）、VS Code
+- Docker（テストに必要。手元で Supabase を動かす）
+
+確認：`git --version`、`node -v`
+
+### 手元で動かす
+
+クラウドのアカウントがなくても、開発とテストができる。
+
+```bash
+npm ci
+npx supabase start             # 初回はダウンロードに時間がかかる
+cp .env.example .env.local     # 初回だけ
+npx supabase status            # 表示された URL と鍵を .env.local に書く（手元の Supabase の値。クラウドの値は書かない）
+npm run dev
+```
+
+**画面を見る**：手元には Google ログインがないので、架空の会員として入る。
+
+```bash
+npm run preview                # http://localhost:3201 を開き、入りたい会員を選ぶ
+```
+
+同じページからログイン画面も見られる（手元では Google につながらない）。会計担当者と管理者で会計管理画面に入るには、スマホの認証アプリ（Google Authenticator など）での登録が必要。最初からやり直すときは `npx supabase db reset`。
+
+テスト：
+
+```bash
+npm run lint && npm run typecheck && npm test
+npm run test:coverage                      # 単体テストが通っている範囲の一覧
+npm run test:db                            # RLS と DB 関数（手元の DB を初期化してから動く）
+npx playwright install chromium            # 初回だけ
+npm run test:e2e                           # 画面の通し操作、APIの直接呼び出し、同時実行、メール
+npm run test:e2e:webkit                    # 同じテストを iPhone Safari と同じエンジンで（ブラウザは Docker の中で動く）
+npm run test:backup                        # バックアップを作り、空の DB に復元して件数と残高を比べる
+```
+
+E2E は、実行のたびに**手元の DB を初期化する**。手元以外の Supabase には接続しないようになっている。
+
+メールの中身を見たいときは、`.env.local` に `LOCAL_SMTP_PORT=54325` と、`DEV_MAIL_ALLOWLIST` に宛先を書く。送ったメールは http://127.0.0.1:54324 に届き、外には出ない。
+
+`supabase/seed.sql` の架空会員は、パスワードが公開されている。**クラウドのプロジェクトには入れない**（`db push --include-seed` を使わない）。
+
+## 3. GitHub リポジトリ
+
+作成画面の設定：
+
+| 項目 | 設定 |
+| --- | --- |
+| Owner | サークルの Organization |
+| Repository name | `rohingya-kaikei` |
+| Visibility | Public（上の注意を参照） |
+| Template / README / .gitignore / License | すべてなし（空のリポジトリにする） |
+| Hash algorithm | 既定の SHA-1 |
+
+```bash
+git clone https://github.com/<団体名>/rohingya-kaikei.git
+cd rohingya-kaikei
+npx create-next-app@latest . --yes
+npx shadcn@latest init
+npm i @supabase/supabase-js @supabase/ssr zod nodemailer recharts
+npm i -D supabase vitest @playwright/test @types/nodemailer
+npx supabase init
+# docs/ と CLAUDE.md をこのリポジトリに置く（create-next-app が作った CLAUDE.md は置き換え、AGENTS.md は残す）
+git add -A && git commit -m "初期セットアップ" && git push -u origin main
+git switch -c develop && git push -u origin develop
+```
+
+GitHub の Settings → Branches で、`main` と `develop` に「PR を必須にする」保護ルールを付けます。
+
+## 4. Supabase（dev と prod の2つ）
+
+それぞれのプロジェクトで次を設定します。
+
+1. プロジェクトを作成（リージョンは東京）。DB パスワードは共有の安全な場所に保管。
+2. Project Settings → API から URL・publishable key・secret key を控える。
+3. Authentication → Providers → Google を有効にし、Google Cloud で作ったクライアントID・シークレットを入れる。
+4. Authentication → URL Configuration
+   - dev：Site URL は develop ブランチの Vercel URL。Redirect URLs に `http://localhost:3000/**`、develop ブランチの URL、機能ブランチのプレビュー URL（例：`https://rohingya-kaikei-*-<Vercel のチーム名>.vercel.app/**`）を追加。プレビュー URL を入れないと、機能ブランチのプレビューではログインが失敗する
+   - prod：Site URL は本番 URL。Redirect URLs に本番 URL を追加
+5. Authentication → Hooks → Before User Created に `hook_before_user_created` を登録（マイグレーションを適用した後）。
+6. Authentication → Providers → **Email を無効にする**（ログインは Google だけ）。
+7. Authentication → Multi-Factor で TOTP を有効にする。
+8. Storage のバケットはマイグレーションで作成する（`docs/db-design.md`）。
+
+手元との接続：
+
+```bash
+npx supabase login
+npx supabase link --project-ref <devのproject ref>   # 普段は dev にリンク
+npx supabase db push                                 # dev に適用
+# prod に適用するときだけ prod にリンクし直して db push → 終わったら dev に戻す
+```
+
+### 最初の管理者
+
+管理者にする人が一度ログインしたあと、SQL Editor で1回だけ実行する。管理者がいる間は使えないので、2人目からは画面で変更する。
+
+```sql
+select private.bootstrap_admin('<その人の @keio.jp アドレス>');
+```
+
+続けて、本人が認証アプリを登録する。1人が使えなくなっても困らないよう、管理者は2人以上にする。
+
+## 5. Google Cloud（dev と prod の2つ）
+
+1. プロジェクトを作成し、「Google Auth Platform（OAuth 同意画面）」を設定。ユーザーの種類は「外部」。スコープは openid・email・profile だけ。
+2. 「OAuth クライアント ID」（ウェブアプリケーション）を作成。
+   - 承認済みのリダイレクト URI：`https://<Supabaseのproject ref>.supabase.co/auth/v1/callback`
+3. クライアント ID とシークレットを、対応する Supabase プロジェクトの Google プロバイダに入れる。
+4. **最初に keio.jp のアカウントでログインできるか試す**（実装計画フェーズ1）。
+
+## 6. Gmail（メール送信）
+
+1. サークル共有の Gmail で2段階認証を有効にする。
+2. 「アプリ パスワード」を発行し、`GMAIL_APP_PASSWORD` に入れる。
+3. Gmail のパスワードを変えるとアプリパスワードは無効になるので、そのときは発行し直す。
+
+## 7. 環境変数
+
+| 変数名 | 内容 | dev（Vercel の Preview） | prod（Production） |
+| --- | --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase の URL | dev の値 | prod の値 |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | publishable key（旧 anon key） | dev の値 | prod の値 |
+| `SUPABASE_SECRET_KEY` | secret key（旧 service_role）。server-only | dev の値 | prod の値 |
+| `BANK_ENCRYPTION_KEYS` | 口座暗号化鍵（例：`{"1":"<base64 32byte>"}`） | dev 専用 | prod 専用 |
+| `BANK_ENCRYPTION_ACTIVE_VERSION` | 新規暗号化に使う鍵のバージョン | `1` | `1` |
+| `GMAIL_USER` | 送信元 Gmail アドレス | 共通 | 共通 |
+| `GMAIL_APP_PASSWORD` | アプリパスワード | 共通 | 共通 |
+| `APP_ENV` | `development` / `production` | `development` | `production` |
+| `APP_BASE_URL` | メールに載せるアプリの URL | develop の URL | 本番 URL |
+| `DEV_MAIL_ALLOWLIST` | dev でメールを送ってよいアドレス（カンマ区切り） | 開発者のアドレス | 空 |
+
+- 鍵の作り方：`openssl rand -base64 32`。dev と prod で別の鍵にし、prod の鍵は共有の安全な場所に保管する（失うと口座情報を復号できない）。
+- `.env.local` は絶対にコミットしない。キー名だけ書いた `.env.example` をコミットする。
+- `.env.local` には**手元の Supabase**（`npx supabase status`）の値を書く。E2E と `npm run preview` は、手元以外の Supabase を指していると止まる。dev のクラウドの値は Vercel の Preview に設定する。
+
+## 8. Vercel
+
+1. GitHub のリポジトリをインポート（フレームワークは Next.js を自動検出）。
+2. Settings → Environments → Production のブランチが `main` になっていることを確認。
+3. Settings → Environment Variables
+   - **Production**：prod の値
+   - **Preview**：dev の値（全ブランチ共通。必要なら develop 専用の値も設定できる）
+4. develop ブランチの URL を dev として使い、Supabase（dev）と Google（dev）の許可 URL に登録する。
+
+## 9. GitHub Actions のシークレット（フェーズ13）
+
+| 名前 | 用途 |
+| --- | --- |
+| `SUPABASE_DB_URL_PROD` | 週次バックアップ用の接続文字列 |
+| `BACKUP_ENCRYPTION_PASSPHRASE` | バックアップの暗号化 |
+| `SUPABASE_URL_DEV` / `SUPABASE_URL_PROD` と各 publishable key | 毎日の休止対策アクセス |
+
+- `SUPABASE_DB_URL_PROD` は、Supabase の Connect に出る **Session pooler** の接続文字列を使う。Direct connection は IPv6 専用で、GitHub Actions からつながらない。
+- 定期実行は、既定のブランチ（`main`）に入ってから動き始める。
+- `BACKUP_ENCRYPTION_PASSPHRASE` は GitHub の外にも保管する。失うとバックアップを開けない。
+
+## 10. 運用
+
+### バックアップと復元
+
+> **リポジトリを公開する場合**：公開リポジトリの Artifacts は、GitHub にログインした人なら誰でもダウンロードできる。そのため `backup.yml` は公開リポジトリでは失敗するようにしてある。バックアップ専用の**非公開リポジトリ**を作り、`backup.yml` と `scripts/backup-db.sh` とシークレットをそちらに置く。また、公開リポジトリの定期実行は、60日間更新がないと自動で止まる（`keepalive.yml` も非公開側に置けば避けられる）。
+
+毎週日曜3時に DB のダンプを暗号化し、Actions の Artifacts に90日間残す。**領収書などの画像は含まれない**。口座情報を読むには、バックアップとは別に `BANK_ENCRYPTION_KEYS` も必要。
+
+復元は、新しい Supabase プロジェクトなど空の DB で試してから行う。
+
+```bash
+# 復号したファイルには個人情報が入っている。作業後に必ず消す
+openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:PASSPHRASE -in kaikei-YYYYMMDD.dump.enc -out kaikei.dump
+pg_restore --list kaikei.dump                                    # 中身の確認
+pg_restore --no-owner --no-privileges -d "<空のDBの接続文字列>" kaikei.dump
+rm kaikei.dump
+```
+
+手元の空の PostgreSQL への復元では、件数と残高の一致を確認した。Supabase のプロジェクトには `auth` の表が最初からあるため、そのままでは衝突する。Supabase への復元手順は、公開前に dev で一度試して確定する。
+
+### 認証アプリを失くした
+
+Supabase の Authentication → Users で本人を開き、MFA の登録を削除する。本人確認をしてから行う。次に会計管理画面を開くと、登録画面になる。
+
+### 口座の暗号化鍵を替える
+
+1. `BANK_ENCRYPTION_KEYS` に新しい版を足す（例：`{"1":"…","2":"…"}`）。古い鍵は消さない。
+2. `BANK_ENCRYPTION_ACTIVE_VERSION` を `2` にして公開し直す。以後の登録・変更は新しい鍵を使う。
+3. `select count(*) from bank_accounts where key_version = 1;` が0になるまで、古い鍵を残す。
+
+### 会計担当の引き継ぎ
+
+1. 新しい担当者が一度ログインし、管理者が「会員」画面で権限を変更する。
+2. 新しい担当者が認証アプリを登録し、会計管理画面に入れることを確認する。
+3. 前任者の権限を一般会員に戻す。
+4. 共有 Gmail・Supabase・Vercel・GitHub の保管場所と、口座の暗号化鍵・バックアップのパスフレーズの場所を引き継ぐ。
