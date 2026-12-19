@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decryptBankAccount, encryptBankAccount } from "@/lib/crypto/bank";
 import { safeFileName, sniffType } from "@/lib/files";
 import { addMonths, isMonth, yenText } from "@/lib/format";
-import { isAllowedRecipient, sendMail } from "@/lib/mail/send";
+import { isAllowedRecipient, isSingleAddress, sendMail } from "@/lib/mail/send";
 import { isStampFresh, issueStamp, MFA_IDLE_MS } from "@/lib/mfa-stamp";
 import { bankSchema } from "@/lib/validation/bank";
 import { optionalYen, yen } from "@/lib/validation/fields";
@@ -90,6 +90,13 @@ describe("メール", () => {
     }
     vi.stubEnv("APP_ENV", "production");
     expect(isAllowedRecipient("member@keio.jp")).toBe(true);
+  });
+
+  it("宛先が1件のアドレスでなければ送らない", async () => {
+    expect(isSingleAddress("member@keio.jp")).toBe(true);
+    for (const bad of ["a@keio.jp, b@keio.jp", "a@keio.jp;b@keio.jp", "名前 <a@keio.jp>", "a@keio.jp\nBcc: b@keio.jp", "", "a@keio", "a@b@keio.jp"]) expect(isSingleAddress(bad), bad).toBe(false);
+    vi.stubEnv("APP_ENV", "production");
+    await expect(sendMail({ to: "a@keio.jp, b@keio.jp", subject: "", text: "" })).rejects.toThrow("宛先の形式");
   });
 
   it("手元用のメールサーバーの設定は、本番では無視する", async () => {

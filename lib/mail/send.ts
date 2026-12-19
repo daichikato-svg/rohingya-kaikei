@@ -22,7 +22,13 @@ export function isAllowedRecipient(to: string) {
   return allow.includes(to.toLowerCase());
 }
 
+/** 宛先が1件のアドレスだけか。「a@x, b@y」や「名前 <a@x>」のような値で、ほかの人に送らないため */
+export function isSingleAddress(to: string) {
+  return /^[^\s@,;<>"()]+@[^\s@,;<>"()]+\.[^\s@,;<>"()]+$/.test(to) && to.length <= 254;
+}
+
 export async function sendMail(mail: Mail): Promise<"sent" | "skipped"> {
+  if (!isSingleAddress(mail.to)) throw new Error("宛先の形式が正しくありません");
   if (!isAllowedRecipient(mail.to)) return "skipped";
   const t = getTransporter();
   if (!t) throw new Error("GMAIL_USER / GMAIL_APP_PASSWORD が設定されていません");

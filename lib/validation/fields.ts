@@ -44,3 +44,5 @@ export const totpCode = z.preprocess(
 );
 /** 通知先メールの確認リンクのトークン（32バイトの base64url） */
 export const notifyToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+/** 画面に表示した版番号（隠し項目）。空や数字以外は null にして、呼び出し側で読み込み直しを案内する */
+export const revision = z.preprocess((v) => (typeof v === "string" && /^\d{1,9}$/.test(v.trim()) ? Number(v) : typeof v === "number" ? v : null), z.number().int().min(0).nullable());
