@@ -45,8 +45,9 @@ export function NavLinks({ menu, layout, onNavigate }: { menu: "member" | "treas
 }
 
 export function NotificationBell({ unread }: { unread: number }) {
+  const active = usePathname() === "/notifications";
   return (
-    <Link href="/notifications" className={styles.bell} aria-label={`通知（未読${unread}件）`}>
+    <Link href="/notifications" className={cn(styles.bell, active && styles.bellActive)} aria-label={`通知（未読${unread}件）`} aria-current={active ? "page" : undefined}>
       <Bell aria-hidden />
       {unread > 0 && <span className={styles.count}>{unread > 99 ? "99+" : unread}</span>}
     </Link>

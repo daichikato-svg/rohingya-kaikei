@@ -96,7 +96,7 @@ export function Pager({ page, hasNext, href }: { page: number; hasNext: boolean;
   return (
     <nav className={styles.pager} aria-label="ページ">
       {page > 1 ? <Link href={href(page - 1)}>← 前へ</Link> : <span />}
-      <span>{page}ページ目</span>
+      <span aria-current="page">{page}ページ目</span>
       {hasNext ? <Link href={href(page + 1)}>次へ →</Link> : <span />}
     </nav>
   );

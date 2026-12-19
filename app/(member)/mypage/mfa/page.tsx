@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { ActionForm } from "@/components/form/action-form";
-import { TextField } from "@/components/form/inputs";
+import { OtpField } from "@/components/form/otp-field";
 import { Card } from "@/components/ui/card";
 import { Muted, Page } from "@/components/ui/layout";
 import { requireMember } from "@/lib/auth";
@@ -19,7 +19,7 @@ export default async function MfaSettingsPage() {
         <Card title="認証アプリを登録し直す">
           <Muted>機種変更の前に、今の認証アプリのコードを入力して登録を外し、新しい端末で登録し直してください。</Muted>
           <ActionForm action={removeTotp} submitLabel="登録を外す" variant="destructive" confirm={{ title: "認証アプリの登録を外しますか？", description: "登録し直すまで会計管理画面を使えません。" }}>
-            <TextField name="code" label="今の認証コード" required inputMode="numeric" autoComplete="one-time-code" maxLength={6} />
+            <OtpField label="今の認証コード" />
           </ActionForm>
         </Card>
       ) : (
