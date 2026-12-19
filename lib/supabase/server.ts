@@ -22,3 +22,6 @@ export async function createClient() {
     },
   });
 }
+
+/** ログイン中の利用者としてアクセスするクライアントの型 */
+export type ServerClient = Awaited<ReturnType<typeof createClient>>;
