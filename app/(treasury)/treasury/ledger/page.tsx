@@ -37,6 +37,7 @@ export default async function LedgerPage({ searchParams }: { searchParams: Searc
   const all = must(result);
   const rows = all.slice(0, PAGE_SIZE);
   const reversed = await getReversedIds(supabase, rows.map((r) => r.id));
+  const filtered = !!(q.direction || q.month);
   return (
     <Page title="収支" action={<Row><Button asChild><Link href="/treasury/ledger/new?type=income">収入を登録</Link></Button><Button asChild variant="outline"><Link href="/treasury/ledger/new?type=expense">支出を登録</Link></Button></Row>}>
       <Muted>{fy.year}年度（{monthText(fy.from)}〜{monthText(fy.to)}）・現金収支ベース</Muted>
@@ -46,14 +47,14 @@ export default async function LedgerPage({ searchParams }: { searchParams: Searc
         <Stat label="支出総額" value={yenText(summary.expense_total)} />
         <Stat label="現在の残高" value={yenText(summary.closing_balance)} />
       </Grid>
-      <Filter active={!!(q.direction || q.month)}>
+      <Filter active={filtered}>
         <FilterItem label="種類">
           <Select name="direction" defaultValue={q.direction ?? ""}><option value="">すべて</option><option value="income">収入</option><option value="expense">支出</option></Select>
         </FilterItem>
         <FilterItem label="年月"><Input type="month" name="month" defaultValue={q.month} /></FilterItem>
       </Filter>
       <Card title="会計台帳">
-        <DataTable rows={rows} rowKey={(r) => r.id} empty="取引はまだありません" columns={[
+        <DataTable rows={rows} rowKey={(r) => r.id} empty={filtered ? "条件に合う取引はありません" : "取引はまだありません"} columns={[
           { label: "日付", cell: (r) => dateText(r.txn_date) },
           { label: "内容", cell: (r) => <Link href={`/treasury/ledger/${r.id}`}><strong>{txnTitle(r)}</strong></Link> },
           { label: "区分", cell: (r) => r.categories.name },
