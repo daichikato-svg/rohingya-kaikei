@@ -3,10 +3,32 @@ import { NETWORK_ERROR, ShownError } from "@/lib/shown-error";
 
 export const ACCEPT = "image/jpeg,image/png,image/webp,image/heic,image/heif,.heic,.heif,application/pdf";
 const MAX_BYTES = 5 * 1024 * 1024;
-const TARGET_BYTES = 500 * 1024;
-const MAX_SIDE = 1600;
+/** PDF は縮小できないので、画像より小さい上限にする（サーバーでも確かめる） */
+const MAX_PDF_BYTES = 2 * 1024 * 1024;
+/** 領収書の文字が読める範囲で小さくする。保存容量（Supabase の無料枠）を長くもたせるため */
+const TARGET_BYTES = 200 * 1024;
+const MAX_SIDE = 1280;
+const QUALITIES = [0.8, 0.7, 0.6, 0.5, 0.4];
 
-const toBlob = (canvas: HTMLCanvasElement, quality: number) => new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", quality));
+const toBlob = (canvas: HTMLCanvasElement, type: string, quality: number) => new Promise<Blob | null>((r) => canvas.toBlob(r, type, quality));
+
+/** WebP で書き出す。WebP を書き出せないブラウザ（PNG が返ってくる）では JPEG にする */
+async function encode(canvas: HTMLCanvasElement, quality: number): Promise<Blob | null> {
+  const webp = await toBlob(canvas, "image/webp", quality);
+  if (webp?.type === "image/webp") return webp;
+  return toBlob(canvas, "image/jpeg", quality);
+}
+
+/** 白黒にする。色の情報を捨てると、同じ画質でも容量が小さくなる（領収書・振込の画面は白黒で読める） */
+function grayscale(ctx: CanvasRenderingContext2D, width: number, height: number) {
+  const image = ctx.getImageData(0, 0, width, height);
+  const d = image.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const y = Math.round(0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]);
+    d[i] = d[i + 1] = d[i + 2] = y;
+  }
+  ctx.putImageData(image, 0, 0);
+}
 
 /** HEIC は iPhone・Mac なら自分で開ける。開けない端末（Windows・Android など）でだけ、変換用の大きな部品を読み込む */
 async function decode(file: File): Promise<ImageBitmap> {
@@ -23,22 +45,26 @@ async function decode(file: File): Promise<ImageBitmap> {
   }
 }
 
-/** 長辺1600px・500KB以下を目安に縮小し、JPEG に変換する */
+/** 長辺1280px・白黒・200KB以下を目安に縮小し、WebP（書き出せなければ JPEG）に変換する */
 async function prepare(file: File): Promise<Blob> {
-  if (file.type === "application/pdf") return file;
+  if (file.type === "application/pdf") {
+    if (file.size > MAX_PDF_BYTES) throw new ShownError("PDF は1つ2MBまでです。大きいときは、写真で撮って添付してください");
+    return file;
+  }
   const bitmap = await decode(file);
   const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
-  const ctx = canvas.getContext("2d")!;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
   ctx.fillStyle = "#fff";
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
   bitmap.close();
+  grayscale(ctx, canvas.width, canvas.height);
   let blob: Blob | null = null;
-  for (const q of [0.82, 0.7, 0.55, 0.4]) {
-    blob = await toBlob(canvas, q);
+  for (const q of QUALITIES) {
+    blob = await encode(canvas, q);
     if (blob && blob.size <= TARGET_BYTES) break;
   }
   if (!blob) throw new ShownError("画像を変換できませんでした");
