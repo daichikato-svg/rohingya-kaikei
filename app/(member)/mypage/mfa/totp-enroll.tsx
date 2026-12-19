@@ -18,9 +18,13 @@ export function TotpEnroll() {
         disabled={pending}
         onClick={() =>
           start(async () => {
-            const r = await startTotpEnrollment();
-            if (r.ok) setFactor(r);
-            else toast.error(r.error);
+            try {
+              const r = await startTotpEnrollment();
+              if (r.ok) setFactor(r);
+              else toast.error(r.error);
+            } catch {
+              toast.error("通信に失敗しました。電波の良い場所でもう一度お試しください");
+            }
           })
         }
       >
