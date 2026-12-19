@@ -81,3 +81,14 @@ it("認証コードが必要なときは、入力欄を開けるように専用�
   expect(err).not.toBeInstanceOf(MfaRequiredError);
   expect((err as Error).message).toBe("保存先が正しくありません");
 });
+it("圏外などで通信に失敗したら、ブラウザの英語の文ではなく日本語の案内で断る", async () => {
+  const { NETWORK_ERROR, ShownError } = await import("@/lib/shown-error");
+  mocks.fetch.mockRejectedValue(new TypeError("Failed to fetch"));
+  const failed = uploadFile("receipt", "r1", image());
+  await expect(failed).rejects.toThrow(NETWORK_ERROR);
+  await expect(failed).rejects.toBeInstanceOf(ShownError);
+  mocks.fetch.mockResolvedValue({ ok: true });
+  mocks.requestUpload.mockRejectedValue(new TypeError("Load failed"));
+  await expect(uploadFile("receipt", "r1", image())).rejects.toThrow(NETWORK_ERROR);
+  expect(mocks.completeUpload).not.toHaveBeenCalled();
+});

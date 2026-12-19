@@ -47,7 +47,7 @@ export default async function LedgerPage({ searchParams }: { searchParams: Searc
         <Stat label="支出総額" value={yenText(summary.expense_total)} />
         <Stat label="現在の残高" value={yenText(summary.closing_balance)} />
       </Grid>
-      <Filter active={filtered}>
+      <Filter active={filtered} clearHref="/treasury/ledger">
         <FilterItem label="種類">
           <Select name="direction" defaultValue={q.direction ?? ""}><option value="">すべて</option><option value="income">収入</option><option value="expense">支出</option></Select>
         </FilterItem>

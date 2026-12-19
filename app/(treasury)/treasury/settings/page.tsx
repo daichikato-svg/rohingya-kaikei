@@ -33,7 +33,7 @@ export default async function SettingsPage() {
         <DataTable rows={balances} rowKey={(b) => String(b.fiscal_year)} empty="期首残高はまだ登録されていません" columns={[
           { label: "年度", cell: (b) => `${b.fiscal_year}年度` }, { label: "金額", numeric: true, cell: (b) => yenText(b.amount) }, { label: "備考", cell: (b) => b.note ?? "—" }, { label: "登録日時", cell: (b) => dateTimeText(b.set_at) },
         ]} />
-        <ActionForm action={setOpeningBalance} submitLabel="期首残高を登録する" confirm={{ title: "期首残高を登録しますか？", description: "登録済みの年度は上書きします。変更前の金額は操作履歴に残ります。" }}>
+        <ActionForm action={setOpeningBalance} submitLabel="期首残高を登録する" resetOnSuccess confirm={{ title: "期首残高を登録しますか？", description: "登録済みの年度は上書きします。変更前の金額は操作履歴に残ります。" }}>
           <Grid cols={2}>
             <SelectField name="year" label="年度" required defaultValue={String(fy.year)} options={years.map((y) => ({ value: String(y), label: `${y}年度` }))} />
             <YenField name="amount" label="金額" required />

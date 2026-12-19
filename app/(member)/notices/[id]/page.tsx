@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
@@ -6,6 +7,8 @@ import { requireMember } from "@/lib/auth";
 import { dateTimeText } from "@/lib/format";
 import { isUuid } from "@/lib/paging";
 import { createClient } from "@/lib/supabase/server";
+
+export const metadata: Metadata = { title: "お知らせ" };
 
 export default async function NoticePage({ params }: { params: Promise<{ id: string }> }) {
   await requireMember();

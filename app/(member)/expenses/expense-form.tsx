@@ -10,6 +10,7 @@ import { DateField, SelectField, TextareaField, TextField, YenField } from "@/co
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Alert } from "@/components/ui/data";
+import { shownMessage, ShownError } from "@/lib/shown-error";
 import { uploadFile } from "@/lib/upload-client";
 import { removeReceipt, saveExpense, submitExpense } from "./actions";
 import styles from "./expense-form.module.css";
@@ -72,7 +73,7 @@ export function ExpenseForm({ types, initial, today, deadlineMonths, hasBank }: 
         const saved = await saveExpense(data);
         if (!saved.ok) {
           setFields(saved.fields ?? {});
-          throw new Error(saved.error);
+          throw new ShownError(saved.error);
         }
         savedId.current = saved.id!;
         const queue = [...files];
@@ -88,13 +89,13 @@ export function ExpenseForm({ types, initial, today, deadlineMonths, hasBank }: 
           const body = new FormData();
           body.set("id", savedId.current);
           const done = await submitExpense(body);
-          if (!done.ok) throw new Error(done.error);
+          if (!done.ok) throw new ShownError(done.error);
         }
         toast.success(!submit ? "下書きを保存しました" : initial?.status === "submitted" ? "申請内容を修正しました" : "申請しました");
         router.push(`/expenses/${savedId.current}`);
         router.refresh();
       } catch (e) {
-        setError(e instanceof Error ? e.message : "通信に失敗しました。もう一度お試しください");
+        setError(shownMessage(e));
       } finally {
         setProgress("");
       }

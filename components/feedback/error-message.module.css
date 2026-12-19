@@ -1,0 +1,8 @@
+@reference "../../app/globals.css";
+
+.message {
+  @apply mx-auto flex w-full max-w-md flex-col gap-4 py-6;
+}
+.digest {
+  @apply text-center text-xs text-muted-foreground select-all;
+}
