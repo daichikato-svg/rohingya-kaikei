@@ -1,5 +1,6 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { maybe } from "@/lib/query-result";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 export type BankAccount = {
@@ -48,8 +49,7 @@ export function decryptBankAccount(userId: string, ciphertext: string, version: 
  * 本人の分だけを読む。userId は必ずサーバーで確かめたログイン中の会員（getViewer）を渡すこと
  */
 export async function getMyBankAccountForEdit(userId: string): Promise<(Omit<BankAccount, "accountNumber"> & { last4: string }) | null> {
-  const { data, error } = await createAdminClient().from("bank_accounts").select("ciphertext, key_version, account_last4").eq("user_id", userId).maybeSingle();
-  if (error) throw new Error(`query failed: ${error.code}`);
+  const data = maybe(await createAdminClient().from("bank_accounts").select("ciphertext, key_version, account_last4").eq("user_id", userId).maybeSingle());
   if (!data) return null;
   const a = decryptBankAccount(userId, data.ciphertext, data.key_version);
   return { bankName: a.bankName, branchName: a.branchName, accountType: a.accountType, accountHolder: a.accountHolder, last4: data.account_last4 };
