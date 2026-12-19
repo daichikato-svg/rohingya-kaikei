@@ -7,16 +7,15 @@ import { Filter, FilterItem } from "@/components/ui/filter";
 import { Input, Select } from "@/components/ui/input";
 import { Page, Row } from "@/components/ui/layout";
 import { requireTreasurer } from "@/lib/auth";
-import { addMonths, dateText, isMonth, yenText } from "@/lib/format";
+import { dateText, isMonth, monthRange, yenText } from "@/lib/format";
 import { expenseStatus } from "@/lib/labels";
-import { isUuid, PAGE_SIZE, pageRange, parsePage } from "@/lib/paging";
+import { isUuid, pageRange, pageRows, parsePage } from "@/lib/paging";
 import { getPaidTotals, must } from "@/lib/queries";
-import { readSearch, toQuery, type Search } from "@/lib/search";
+import { likeText, readSearch, toQuery, type Search } from "@/lib/search";
 import { createClient } from "@/lib/supabase/server";
 import type { Enums } from "@/lib/supabase/database.types";
 
 export const metadata: Metadata = { title: "経費申請の管理" };
-const likeText = (v: string) => `%${v.replace(/[\\%_]/g, "\\$&")}%`;
 
 export default async function TreasuryExpensesPage({ searchParams }: { searchParams: Search }) {
   await requireTreasurer();
@@ -33,15 +32,17 @@ export default async function TreasuryExpensesPage({ searchParams }: { searchPar
   if (q.name) query = query.ilike("applicant.full_name", likeText(q.name));
   if (q.project) query = query.ilike("project_name", likeText(q.project));
   if (q.type && isUuid(q.type)) query = query.eq("expense_type_id", q.type);
-  if (isMonth(q.month)) query = query.gte("used_on", `${q.month}-01`).lt("used_on", `${addMonths(q.month, 1)}-01`);
+  if (isMonth(q.month)) {
+    const [from, to] = monthRange(q.month);
+    query = query.gte("used_on", from).lt("used_on", to);
+  }
   const [result, types] = await Promise.all([
     // 出し直した申請も上に来るよう最後に提出した日時で並べ、同じ日時でもページをまたいで重複しないよう id でも並べる
     // 一度も提出していない申請（会計担当者が自分の下書きを取り下げたものなど）は詳細を開けないので出さない
     query.not("submitted_at", "is", null).order("last_submitted_at", { ascending: false }).order("id").range(...pageRange(page)),
     supabase.from("categories").select("id, name").eq("kind", "expense_type").order("sort_order"),
   ]);
-  const all = must(result);
-  const rows = all.slice(0, PAGE_SIZE);
+  const { rows, hasNext } = pageRows(must(result));
   const paid = await getPaidTotals(rows.map((r) => r.id));
   const active = ["status", "name", "project", "type", "month"].some((k) => q[k]);
   return (
@@ -80,7 +81,7 @@ export default async function TreasuryExpensesPage({ searchParams }: { searchPar
           ]}
         />
       </Card>
-      <Pager page={page} hasNext={all.length > PAGE_SIZE} href={(p) => toQuery({ ...q, page: String(p) })} />
+      <Pager page={page} hasNext={hasNext} href={(p) => toQuery({ ...q, page: String(p) })} />
     </Page>
   );
 }

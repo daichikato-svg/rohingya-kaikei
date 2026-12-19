@@ -8,9 +8,9 @@ import { Input, Select } from "@/components/ui/input";
 import { Page } from "@/components/ui/layout";
 import { requireTreasurer } from "@/lib/auth";
 import { memberStatus, roleLabel } from "@/lib/labels";
-import { PAGE_SIZE, pageRange, parsePage } from "@/lib/paging";
+import { pageRange, pageRows, parsePage } from "@/lib/paging";
 import { must } from "@/lib/queries";
-import { readSearch, toQuery, type Search } from "@/lib/search";
+import { likeText, readSearch, toQuery, type Search } from "@/lib/search";
 import { createClient } from "@/lib/supabase/server";
 import type { Enums } from "@/lib/supabase/database.types";
 
@@ -22,10 +22,10 @@ export default async function MembersPage({ searchParams }: { searchParams: Sear
   const page = parsePage(q.page);
   const supabase = await createClient();
   let query = supabase.from("profiles").select("id, full_name, grade, cohort, status, user_roles!user_roles_user_id_fkey(role), bank_accounts(account_last4)");
-  if (q.name) query = query.ilike("full_name", `%${q.name.replace(/[\\%_]/g, "\\$&")}%`);
+  if (q.name) query = query.ilike("full_name", likeText(q.name));
   if (q.status && q.status in memberStatus) query = query.eq("status", q.status as Enums<"member_status">);
   const filtered = !!(q.name || q.status);
-  const all = must(await query.order("status").order("full_name").order("id").range(...pageRange(page)));
+  const { rows, hasNext } = pageRows(must(await query.order("status").order("full_name").order("id").range(...pageRange(page))));
   return (
     <Page title="会員">
       <Filter active={filtered} clearHref="/treasury/members">
@@ -39,7 +39,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Sear
       </Filter>
       <Card>
         <DataTable
-          rows={all.slice(0, PAGE_SIZE)}
+          rows={rows}
           rowKey={(r) => r.id}
           empty={filtered ? "条件に合う会員はいません" : "会員はまだいません"}
           columns={[
@@ -51,7 +51,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Sear
           ]}
         />
       </Card>
-      <Pager page={page} hasNext={all.length > PAGE_SIZE} href={(p) => toQuery({ ...q, page: String(p) })} />
+      <Pager page={page} hasNext={hasNext} href={(p) => toQuery({ ...q, page: String(p) })} />
     </Page>
   );
 }
