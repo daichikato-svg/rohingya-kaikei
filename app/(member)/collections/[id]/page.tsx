@@ -7,6 +7,7 @@ import { StatusBadge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Alert, Details } from "@/components/ui/data";
 import { Muted, Page, UserText } from "@/components/ui/layout";
+import { NewTabLink } from "@/components/ui/new-tab-link";
 import { requireMember } from "@/lib/auth";
 import { dateText, dateTimeText, todayJst, yenText } from "@/lib/format";
 import { collectionStatus, methodLabel } from "@/lib/labels";
@@ -35,7 +36,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ id:
       {m.status === "unpaid" ? (
         <Card title="送金を報告する">
           <Muted>送金した後に報告してください。会計担当者が入金を確認すると完了です。</Muted>
-          <Muted>送金画面のスクリーンショット（任意）{proof && <>：<a href={`/files/proof/${id}`} target="_blank" rel="noreferrer">添付済みの画像を見る</a></>}</Muted>
+          <Muted>送金画面のスクリーンショット（任意）{proof && <>：<NewTabLink href={`/files/proof/${id}`}>添付済みの画像を見る</NewTabLink></>}</Muted>
           <AttachButton kind="proof" targetId={id} />
           <ActionForm action={reportPayment} hidden={{ id }} submitLabel="送金を報告する" confirm={{ title: "送金を報告しますか？", description: `${yenText(c.amount_per_person)}を送金済みであることを確認してください。`, label: "報告する" }}>
             <DateField name="paidOn" label="送金日" required defaultValue={todayJst()} max={todayJst()} />
@@ -48,7 +49,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ id:
           <Details
             items={[
               ["送金日", dateText(m.reported_paid_on)], ["支払い方法", m.payment_method ? methodLabel[m.payment_method] : "—"], ["メモ", m.report_note || "—"],
-              ["画像", proof ? <a key="p" href={`/files/proof/${id}`} target="_blank" rel="noreferrer">表示する</a> : "—"], ["報告日時", dateTimeText(m.reported_at)], ["確認日時", dateTimeText(m.confirmed_at)],
+              ["画像", proof ? <NewTabLink key="p" href={`/files/proof/${id}`}>表示する</NewTabLink> : "—"], ["報告日時", dateTimeText(m.reported_at)], ["確認日時", dateTimeText(m.confirmed_at)],
             ]}
           />
         </Card>

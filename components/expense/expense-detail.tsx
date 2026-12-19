@@ -3,6 +3,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { DataTable, Details, Empty } from "@/components/ui/data";
 import { Row } from "@/components/ui/layout";
+import { NewTabLink } from "@/components/ui/new-tab-link";
 import { dateText, dateTimeText, yenText } from "@/lib/format";
 import { expenseStatus, sourceLabel } from "@/lib/labels";
 import type { ExpenseDetail } from "@/lib/expenses";
@@ -50,14 +51,14 @@ function Receipt({ r }: { r: ExpenseDetail["receipts"][number] }) {
   if (r.purged_at) return <span className={styles.receipt}><FileText aria-hidden /><small>保管期間が過ぎたため削除済み</small></span>;
   const href = `/files/receipt/${r.id}`;
   return (
-    <a href={href} target="_blank" rel="noreferrer" className={styles.receipt}>
+    <NewTabLink href={href} className={styles.receipt} icon={false}>
       {r.mime_type === "application/pdf" ? <FileText aria-hidden /> : (
         // 署名付きURLへ転送されるため next/image は使わない
         // eslint-disable-next-line @next/next/no-img-element
         <img src={href} alt={r.original_name} loading="lazy" />
       )}
       <small>{r.original_name}</small>
-    </a>
+    </NewTabLink>
   );
 }
 
