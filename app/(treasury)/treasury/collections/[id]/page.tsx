@@ -80,7 +80,7 @@ export default async function TreasuryCollectionPage({ params }: { params: Promi
                   {m.status === "reported" && (
                     <details className={styles.return}>
                       <summary>未払いに戻す</summary>
-                      <ActionForm action={returnPayment} hidden={{ id: m.id }} variant="outline" submitLabel="未払いに戻す">
+                      <ActionForm action={returnPayment} hidden={{ id: m.id }} variant="outline" submitLabel="未払いに戻す" confirm={{ title: `${m.member.full_name}さんを未払いに戻しますか？`, description: "入力した理由が会員に表示され、会員はもう一度送金を報告できるようになります。", label: "戻す" }}>
                         <TextareaField name="reason" label="理由" required maxLength={500} hint="会員に表示されます。" />
                       </ActionForm>
                     </details>
