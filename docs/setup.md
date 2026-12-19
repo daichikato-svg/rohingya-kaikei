@@ -177,12 +177,18 @@ select private.bootstrap_admin('<その人の @keio.jp アドレス>');
 | 名前 | 用途 |
 | --- | --- |
 | `SUPABASE_DB_URL_PROD` | 週次バックアップ用の接続文字列 |
-| `BACKUP_ENCRYPTION_PASSPHRASE` | バックアップの暗号化 |
+| `BACKUP_AGE_RECIPIENT`（シークレットではなく **Variables** に入れる） | バックアップの暗号化に使う age の公開鍵（`age1...`） |
 | `SUPABASE_URL_DEV` / `SUPABASE_URL_PROD` と各 publishable key | 毎日の休止対策アクセス |
 
 - `SUPABASE_DB_URL_PROD` は、Supabase の Connect に出る **Session pooler** の接続文字列を使う。Direct connection は IPv6 専用で、GitHub Actions からつながらない。
 - 定期実行は、既定のブランチ（`main`）に入ってから動き始める。
-- `BACKUP_ENCRYPTION_PASSPHRASE` は GitHub の外にも保管する。失うとバックアップを開けない。
+- バックアップの鍵は age の公開鍵と秘密鍵の組にする。GitHub に置くのは公開鍵だけで、暗号化はできても復号はできない。秘密鍵は、復元する人（#17 で決める）が GitHub の外の安全な場所に保管する。秘密鍵を失うとバックアップを開けない。
+
+  ```bash
+  # 鍵を作る（age が入っていなければ scripts/age.sh と同じく Docker で動かす）
+  docker run --rm alpine:3 sh -c 'apk add -q --no-cache age >/dev/null && age-keygen' > kaikei-backup-key.txt
+  grep 'public key' kaikei-backup-key.txt   # age1... を BACKUP_AGE_RECIPIENT に入れる
+  ```
 
 ## 10. 運用
 
@@ -190,13 +196,15 @@ select private.bootstrap_admin('<その人の @keio.jp アドレス>');
 
 > **リポジトリを公開する場合**：公開リポジトリの Artifacts は、GitHub にログインした人なら誰でもダウンロードできる。そのため `backup.yml` は公開リポジトリでは失敗するようにしてある。バックアップ専用の**非公開リポジトリ**を作り、`backup.yml` と `scripts/backup-db.sh` とシークレットをそちらに置く。また、公開リポジトリの定期実行は、60日間更新がないと自動で止まる（`keepalive.yml` も非公開側に置けば避けられる）。
 
-毎週日曜3時に DB のダンプを暗号化し、Actions の Artifacts に90日間残す。**領収書などの画像は含まれない**。口座情報を読むには、バックアップとは別に `BANK_ENCRYPTION_KEYS` も必要。
+毎週日曜3時に DB のダンプを age で暗号化し、Actions の Artifacts に90日間残す。**領収書などの画像は含まれない**。口座情報を読むには、バックアップとは別に `BANK_ENCRYPTION_KEYS` も必要。
+
+認証アプリの秘密・ログイン中のセッション・使い捨てのトークンは**入れない**（漏れたときに、認証コードを作られたりなりすまされたりしないため）。復元したあとは、会計担当者が認証アプリを登録し直し、全員がログインし直す。age は改ざんも検知するので、書き換えられたファイルは復号できない（`npm run test:backup` で確かめている）。
 
 復元は、新しい Supabase プロジェクトなど空の DB で試してから行う。
 
 ```bash
 # 復号したファイルには個人情報が入っている。作業後に必ず消す
-openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:PASSPHRASE -in kaikei-YYYYMMDD.dump.enc -out kaikei.dump
+scripts/age.sh -d -i kaikei-backup-key.txt < kaikei-YYYYMMDD.dump.age > kaikei.dump
 pg_restore --list kaikei.dump                                    # 中身の確認
 pg_restore --no-owner --no-privileges -d "<空のDBの接続文字列>" kaikei.dump
 rm kaikei.dump
@@ -221,4 +229,4 @@ rm kaikei.dump
 1. 新しい担当者が一度ログインし、管理者が「会員」画面で権限を変更する。
 2. 新しい担当者が認証アプリを登録し、会計管理画面に入れることを確認する。
 3. 前任者の権限を一般会員に戻す。
-4. 共有 Gmail・Supabase・Vercel・GitHub の保管場所と、口座の暗号化鍵・バックアップのパスフレーズの場所を引き継ぐ。
+4. 共有 Gmail・Supabase・Vercel・GitHub の保管場所と、口座の暗号化鍵・バックアップの秘密鍵の場所を引き継ぐ。

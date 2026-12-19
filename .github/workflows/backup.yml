@@ -20,13 +20,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - run: scripts/backup-db.sh "kaikei-$(date -u +%Y%m%d).dump.enc"
+      - run: sudo apt-get install -y --no-install-recommends age
+      # 公開鍵で暗号化する（復号に使う秘密鍵は GitHub に置かない）。認証アプリの秘密とセッションは入れない
+      - run: scripts/backup-db.sh "kaikei-$(date -u +%Y%m%d).dump.age"
         env:
           DB_URL: ${{ secrets.SUPABASE_DB_URL_PROD }}
-          PASSPHRASE: ${{ secrets.BACKUP_ENCRYPTION_PASSPHRASE }}
+          AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kaikei-db-backup
-          path: "*.dump.enc"
+          path: "*.dump.age"
           retention-days: 90
           if-no-files-found: error
