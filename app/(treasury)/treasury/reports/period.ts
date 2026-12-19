@@ -1,4 +1,4 @@
-import { addMonths, isMonth, monthText, todayJst } from "@/lib/format";
+import { addMonths, fiscalYearText, isMonth, monthText, todayJst } from "@/lib/format";
 import { getFiscalYear, getFiscalYearRange, type Basis } from "@/lib/reports";
 
 export type Mode = "month" | "range" | "year";
@@ -16,7 +16,7 @@ export async function readPeriod(q: Record<string, string>): Promise<Period> {
     const requested = Number(q.year);
     const year = Number.isInteger(requested) && requested >= 2001 && requested <= 2099 ? requested : current.year;
     const range = year === current.year ? current : await getFiscalYearRange(year);
-    return { mode, basis, year, from: range.from, to: range.to, title: `${year}年度（${monthText(range.from)}〜${monthText(range.to)}）`, prev: { year: String(year - 1) }, next: { year: String(year + 1) } };
+    return { mode, basis, year, from: range.from, to: range.to, title: fiscalYearText(year, range.from, range.to), prev: { year: String(year - 1) }, next: { year: String(year + 1) } };
   }
   if (mode === "range") {
     const current = await getFiscalYear(today);

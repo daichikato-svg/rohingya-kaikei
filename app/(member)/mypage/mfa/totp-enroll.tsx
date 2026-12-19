@@ -7,6 +7,7 @@ import { ActionForm } from "@/components/form/action-form";
 import { toastError } from "@/components/form/login-again";
 import { OtpField } from "@/components/form/otp-field";
 import { Button } from "@/components/ui/button";
+import { NETWORK_ERROR } from "@/lib/shown-error";
 import { startTotpEnrollment } from "../actions";
 import styles from "./totp-enroll.module.css";
 
@@ -24,7 +25,7 @@ export function TotpEnroll() {
               if (r.ok) setFactor(r);
               else toastError(r);
             } catch {
-              toast.error("通信に失敗しました。電波の良い場所でもう一度お試しください");
+              toast.error(NETWORK_ERROR);
             }
           })
         }

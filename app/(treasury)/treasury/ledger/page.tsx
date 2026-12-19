@@ -9,7 +9,7 @@ import { Filter, FilterItem } from "@/components/ui/filter";
 import { Input, Select } from "@/components/ui/input";
 import { Grid, Muted, Page, Row } from "@/components/ui/layout";
 import { requireTreasurer } from "@/lib/auth";
-import { dateText, isMonth, monthRange, monthText, todayJst, yenText } from "@/lib/format";
+import { dateText, fiscalYearText, isMonth, monthRange, todayJst, yenText } from "@/lib/format";
 import { sourceLabel } from "@/lib/labels";
 import { getReversedIds, TXN_COLUMNS, txnTitle } from "@/lib/ledger";
 import { pageRange, pageRows, parsePage } from "@/lib/paging";
@@ -42,7 +42,7 @@ export default async function LedgerPage({ searchParams }: { searchParams: Searc
   const filtered = !!(q.direction || q.month);
   return (
     <Page title="収支" action={<Row><Button asChild><Link href="/treasury/ledger/new?type=income">収入を登録</Link></Button><Button asChild variant="outline"><Link href="/treasury/ledger/new?type=expense">支出を登録</Link></Button></Row>}>
-      <Muted>{fy.year}年度（{monthText(fy.from)}〜{monthText(fy.to)}）・現金収支ベース</Muted>
+      <Muted>{fiscalYearText(fy.year, fy.from, fy.to)}・現金収支ベース</Muted>
       <Grid cols={4}>
         <Stat label="期首残高" value={yenText(summary.opening_balance)} note={summary.opening_registered ? undefined : "未登録（設定から登録）"} href={summary.opening_registered ? undefined : "/treasury/settings"} />
         <Stat label="収入総額" value={yenText(summary.income_total)} />
