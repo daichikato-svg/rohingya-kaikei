@@ -4,9 +4,9 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { defineAction, rpc, toUserError, UserError } from "@/lib/action";
+import { authorize, defineAction, isAuthFailure, rpc, toUserError, UserError } from "@/lib/action";
 import type { ActionResult } from "@/lib/action-types";
-import { getViewer, logMfaChange, loginExpired, noteMfaAttempt } from "@/lib/auth";
+import { logMfaChange, noteMfaAttempt } from "@/lib/auth";
 import { decryptBankAccount, encryptBankAccount, type BankAccount } from "@/lib/crypto/bank";
 import { appBaseUrl } from "@/lib/env";
 import { logUnexpected } from "@/lib/log";
@@ -30,8 +30,8 @@ export const saveBankAccount = defineAction("member", bankSchema, async (v, view
 
 /** 自分の口座の全桁表示（操作履歴に残る） */
 export async function revealMyBankAccount(): Promise<{ ok: true; account: BankAccount } | { ok: false; error: string; loginUrl?: string }> {
-  const viewer = await getViewer();
-  if (!viewer || viewer === "blocked") return loginExpired();
+  const viewer = await authorize("member");
+  if (isAuthFailure(viewer)) return viewer;
   try {
     const [row] = await rpc("reveal_bank_account", { p_user: viewer.id });
     if (!row) return { ok: false, error: "口座が登録されていません" };
@@ -90,8 +90,8 @@ export async function signOut() {
 
 /** TOTP の登録を始める。登録し直しは、今の認証アプリで確認した（aal2）ときだけ許可する */
 export async function startTotpEnrollment(): Promise<{ ok: true; factorId: string; qr: string; secret: string } | { ok: false; error: string; loginUrl?: string }> {
-  const viewer = await getViewer();
-  if (!viewer || viewer === "blocked") return loginExpired();
+  const viewer = await authorize("member");
+  if (isAuthFailure(viewer)) return viewer;
   if (viewer.hasTotp) return { ok: false, error: "認証アプリはすでに登録されています" };
   const supabase = await createClient();
   const { data } = await supabase.auth.mfa.listFactors();
@@ -106,8 +106,8 @@ export async function startTotpEnrollment(): Promise<{ ok: true; factorId: strin
 
 /** 機種変更などで登録し直すために、今の登録を外す */
 export async function removeTotp(form: FormData): Promise<ActionResult> {
-  const viewer = await getViewer();
-  if (!viewer || viewer === "blocked") return loginExpired();
+  const viewer = await authorize("member");
+  if (isAuthFailure(viewer)) return viewer;
   // 形式が違うコードは、試行回数を使わずに、Auth にも送らずに返す
   const parsed = totpCode.safeParse(form.get("code"));
   if (!parsed.success) return { ok: false, error: "6桁の数字を入力してください" };
