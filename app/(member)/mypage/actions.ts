@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { defineAction, rpc, toUserError, UserError } from "@/lib/action";
 import type { ActionResult } from "@/lib/action-types";
-import { getViewer, logMfaChange, loginExpired, noteMfaAttempt } from "@/lib/auth";
+import { checkTotpCode, getViewer, logMfaChange, loginExpired } from "@/lib/auth";
 import { decryptBankAccount, encryptBankAccount, type BankAccount } from "@/lib/crypto/bank";
 import { appBaseUrl } from "@/lib/env";
 import { logUnexpected } from "@/lib/log";
@@ -15,7 +15,7 @@ import { MFA_COOKIE } from "@/lib/mfa-stamp";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { bankSchema } from "@/lib/validation/bank";
-import { optionalText, requiredText, totpCode } from "@/lib/validation/fields";
+import { optionalText, requiredText } from "@/lib/validation/fields";
 
 export const updateProfile = defineAction("member", z.object({ fullName: requiredText(100, "氏名を入力してください"), grade: optionalText(20), cohort: optionalText(20) }), async (v) => {
   await rpc("update_my_profile", { p_full_name: v.fullName, p_grade: v.grade, p_cohort: v.cohort });
@@ -108,18 +108,17 @@ export async function startTotpEnrollment(): Promise<{ ok: true; factorId: strin
 export async function removeTotp(form: FormData): Promise<ActionResult> {
   const viewer = await getViewer();
   if (!viewer || viewer === "blocked") return loginExpired();
-  // 形式が違うコードは、試行回数を使わずに、Auth にも送らずに返す
-  const parsed = totpCode.safeParse(form.get("code"));
-  if (!parsed.success) return { ok: false, error: "6桁の数字を入力してください" };
-  const code = parsed.data;
-  const supabase = await createClient();
-  const { data } = await supabase.auth.mfa.listFactors();
-  const factor = data?.totp[0];
-  if (!factor) return { ok: false, error: "認証アプリが登録されていません" };
-  const limited = await noteMfaAttempt(supabase);
-  if (limited) return { ok: false, error: limited };
-  const verified = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code });
-  if (verified.error) return { ok: false, error: "コードが違うか、期限が切れています" };
+  // 形式が違うコードは、試行回数を使わずに、Auth にも送らずに返す（checkTotpCode の中で確かめる）
+  const checked = await checkTotpCode(
+    form.get("code"),
+    async (supabase) => {
+      const { data } = await supabase.auth.mfa.listFactors();
+      return data?.totp[0];
+    },
+    "認証アプリが登録されていません",
+  );
+  if (!checked.ok) return { ok: false, error: checked.error };
+  const { factor, supabase } = checked;
   const { error } = await supabase.auth.mfa.unenroll({ factorId: factor.id });
   if (error) return { ok: false, error: "登録を外せませんでした" };
   await logMfaChange(viewer.id, viewer.id, "remove");
