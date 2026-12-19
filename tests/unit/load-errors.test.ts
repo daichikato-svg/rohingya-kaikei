@@ -36,6 +36,11 @@ describe("領収書などの表示", () => {
       expect(r.headers.get("location")).toBe("https://storage.example.test/signed");
     }
   });
+  it("ログインしていないときは、ログインのあとにこのファイルを開き直せるよう、戻り先を付けてログインの画面へ", async () => {
+    mocks.getViewer.mockResolvedValue(null);
+    const r = await open("receipt");
+    expect(r.headers.get("location")).toBe(`http://localhost:3000/login?next=${encodeURIComponent(`/files/receipt/${id}`)}`);
+  });
   it("行がないときは「見つかりません」", async () => {
     mocks.row.mockResolvedValue({ data: null, error: null });
     expect((await open("receipt")).status).toBe(404);
@@ -67,6 +72,45 @@ describe("ログインの記録", () => {
     expect(JSON.stringify(log.mock.calls)).not.toContain("a@keio.jp");
     expect(mocks.signOut).not.toHaveBeenCalled();
   });
+  describe("ログインのあとの戻り先", () => {
+    const withCookie = (value: string, query = "code=c") => {
+      const request = new NextRequest(`http://localhost:3000/auth/callback?${query}`);
+      request.cookies.set("kaikei_return", value);
+      return callback.GET(request);
+    };
+    const cleared = (r: Response) => /kaikei_return=;.*Path=\/auth\/callback/i.test(r.headers.get("set-cookie") ?? "");
+    beforeEach(() => mocks.rpc.mockResolvedValue({ error: null }));
+
+    it("ログインできたら、元の画面に戻して Cookie を消す", async () => {
+      for (const path of ["/expenses/0b6f5c1e-0000-4000-8000-000000000001", "/treasury/reports?mode=year"]) {
+        const r = await withCookie(path);
+        expect(target(r), path).toBe(path);
+        expect(new URL(r.headers.get("location")!).origin).toBe("http://localhost:3000");
+        expect(cleared(r)).toBe(true);
+      }
+    });
+    it.each(["//evil.example.com", "https://evil.example.com/", "/\\evil.example.com", "/\t/evil.example.com", "/login", "/mfa?next=%2Ftreasury"])("戻り先が %j ならホームへ", async (value) => {
+      const r = await withCookie(value);
+      expect(target(r)).toBe("/");
+      expect(cleared(r)).toBe(true);
+    });
+    it("Cookie がなければホームへ", async () => {
+      expect(target(await login())).toBe("/");
+    });
+    it("中止・失敗のときは、やり直しても戻れるように戻り先をログインの画面に引き継ぐ", async () => {
+      expect(target(await withCookie("/expenses", "error=access_denied"))).toBe("/login?error=cancelled&next=%2Fexpenses");
+      mocks.exchange.mockResolvedValue({ data: {}, error: { status: 400 } });
+      const r = await withCookie("/expenses");
+      expect(target(r)).toBe("/login?error=failed&next=%2Fexpenses");
+      expect(cleared(r)).toBe(true);
+    });
+    it("使えないアカウントのときは、戻り先を引き継がない", async () => {
+      mocks.rpc.mockResolvedValue({ error: { code: "42501" } });
+      expect(target(await withCookie("/expenses"))).toBe("/login?error=blocked");
+      expect(target(await withCookie("/expenses", "error=server_error&error_description=keio.jp+only"))).toBe("/login?error=domain");
+    });
+  });
+
   it("利用停止の人（権限エラー）はログアウトさせる", async () => {
     mocks.rpc.mockResolvedValue({ error: { code: "42501" } });
     expect(target(await login())).toBe("/login?error=blocked");

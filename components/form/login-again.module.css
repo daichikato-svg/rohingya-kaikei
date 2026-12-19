@@ -1,0 +1,5 @@
+@reference "../../app/globals.css";
+
+.action {
+  @apply mt-2;
+}

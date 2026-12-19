@@ -21,7 +21,7 @@ vi.mock("@/lib/supabase/server", () => ({
     }),
   }),
 }));
-const { getViewer, isMfaFresh, requireAdmin, requireMember, requireTreasurer } = await import("@/lib/auth");
+const { getViewer, isMfaFresh, loginExpired, requireAdmin, requireMember, requireTreasurer } = await import("@/lib/auth");
 const { issueStamp, stampSubject } = await import("@/lib/mfa-stamp");
 
 const totp = [{ factor_type: "totp", status: "verified" }];
@@ -63,6 +63,20 @@ describe("画面ごとの行き先", () => {
     expect(await go(requireMember)).toBe("→ /auth/signout?reason=blocked");
     state.user = null;
     expect(await go(requireMember)).toBe("→ /login");
+    state.path = "/expenses/0b6f5c1e-0000-4000-8000-000000000001?tab=a";
+    expect(await go(requireMember), "ログインのあと元の画面に戻す").toBe("→ /login?next=%2Fexpenses%2F0b6f5c1e-0000-4000-8000-000000000001%3Ftab%3Da");
+    state.path = "/treasury/reports";
+    expect(await go(requireTreasurer), "会計管理画面も同じ（コードの入力はログインのあと）").toBe("→ /login?next=%2Ftreasury%2Freports");
+    for (const path of ["//evil.example.com/expenses", "/", "/login?error=failed"]) {
+      state.path = path;
+      expect(await go(requireMember), path).toBe("→ /login");
+    }
+  });
+  it("操作の途中でログインが切れたら、今の画面に戻るログインの画面へ案内する", async () => {
+    state.path = "/expenses/new";
+    expect(await loginExpired()).toEqual({ ok: false, error: "ログインが切れています。ログインし直してください", loginUrl: "/login?next=%2Fexpenses%2Fnew" });
+    state.path = "https://evil.example.com/";
+    expect((await loginExpired()).loginUrl).toBe("/login");
   });
   it("会計管理画面は、会計担当者で MFA を通した人だけ", async () => {
     expect(await go(requireTreasurer)).toBe("→ /");

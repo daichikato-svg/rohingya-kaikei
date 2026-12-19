@@ -8,6 +8,7 @@ import { Alert } from "@/components/ui/data";
 import { Dialog, DialogActions } from "@/components/ui/dialog";
 import type { Action, ActionResult } from "@/lib/action-types";
 import { FieldErrors, useFocusFirstError } from "./field";
+import { LoginAgain, toastError } from "./login-again";
 import { MfaDialog } from "./mfa-dialog";
 import styles from "./action-form.module.css";
 
@@ -36,6 +37,8 @@ export function ActionForm({ action, submitLabel, confirm, variant = "primary", 
   const [pending, start] = useTransition();
   const [fields, setFields] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
+  // ログインが切れていたときの、ログインの画面の URL（ログインのあと今の画面に戻る）
+  const [login, setLogin] = useState("");
   const [confirming, setConfirming] = useState<FormData | null>(null);
   const [mfa, setMfa] = useState<FormData | null>(null);
   useFocusFirstError(ref, fields);
@@ -51,6 +54,7 @@ export function ActionForm({ action, submitLabel, confirm, variant = "primary", 
       if (result.ok) {
         setFields({});
         setError("");
+        setLogin("");
         if (result.message) toast.success(result.message);
         if (resetOnSuccess) ref.current?.reset();
         onDone?.(result);
@@ -60,7 +64,8 @@ export function ActionForm({ action, submitLabel, confirm, variant = "primary", 
       } else {
         setFields(result.fields ?? {});
         setError(result.error);
-        if (inline) toast.error(result.error);
+        setLogin(result.loginUrl ?? "");
+        if (inline) toastError(result);
       }
     });
   }
@@ -80,7 +85,7 @@ export function ActionForm({ action, submitLabel, confirm, variant = "primary", 
       >
         {hidden && Object.entries(hidden).map(([k, v]) => <input key={k} type="hidden" name={k} value={v} />)}
         <FieldErrors value={fields}>{children}</FieldErrors>
-        {error && !inline && <Alert tone="danger">{error}</Alert>}
+        {error && !inline && (login ? <LoginAgain error={error} href={login} /> : <Alert tone="danger">{error}</Alert>)}
         <Button type="submit" variant={variant} size={size} block={!inline} disabled={pending || disabled}>
           {pending ? "処理中…" : submitLabel}
         </Button>

@@ -6,8 +6,9 @@ import { cache } from "react";
 import { flushOutbox } from "@/lib/mail/outbox";
 import { isStampFresh, MFA_COOKIE, stampSubject } from "@/lib/mfa-stamp";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { loginUrl } from "@/lib/return-path";
 import { createClient } from "@/lib/supabase/server";
-import { TREASURY_PATH_HEADER, treasuryReturnPath } from "@/lib/treasury-path";
+import { PAGE_PATH_HEADER, treasuryReturnPath } from "@/lib/treasury-path";
 import type { Enums } from "@/lib/supabase/database.types";
 
 export const KEIO_EMAIL = /^[^@\s]+@keio\.jp$/i;
@@ -54,9 +55,18 @@ export const getViewer = cache(async (): Promise<Viewer | "blocked" | null> => {
 
 export async function requireMember(): Promise<Viewer> {
   const viewer = await getViewer();
-  if (viewer === null) redirect("/login");
+  // ログインのあと、開こうとしていた画面に戻す（パスは proxy.ts が入れたもの）
+  if (viewer === null) redirect(loginUrl((await headers()).get(PAGE_PATH_HEADER)));
   if (viewer === "blocked") redirect("/auth/signout?reason=blocked");
   return viewer;
+}
+
+/**
+ * 操作の途中でログインが切れていたときの結果。ログインの画面へのリンク（ログインのあと今の画面に戻る）を付ける。
+ * 利用停止などの人も、ログインし直せば理由が表示される
+ */
+export async function loginExpired(): Promise<{ ok: false; error: string; loginUrl: string }> {
+  return { ok: false, error: "ログインが切れています。ログインし直してください", loginUrl: loginUrl((await headers()).get(PAGE_PATH_HEADER)) };
 }
 
 /** 会計管理画面。会計担当者・管理者で、MFA を通したセッションだけが入れる */
@@ -65,7 +75,7 @@ export async function requireTreasurer(): Promise<Viewer> {
   if (!viewer.isTreasurer) redirect("/");
   if (!viewer.aal2) {
     if (!viewer.hasTotp) redirect("/mypage/mfa");
-    const back = treasuryReturnPath((await headers()).get(TREASURY_PATH_HEADER));
+    const back = treasuryReturnPath((await headers()).get(PAGE_PATH_HEADER));
     redirect(back && back !== "/treasury" ? `/mfa?next=${encodeURIComponent(back)}` : "/mfa");
   }
   return viewer;

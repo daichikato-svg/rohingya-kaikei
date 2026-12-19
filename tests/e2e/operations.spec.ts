@@ -48,6 +48,14 @@ test("ログイン画面：理由ごとの案内と、アプリ内ブラウザ�
     await page.goto(`/auth/callback?${query}`);
     await expect(page).toHaveURL(new RegExp(`/login\\?error=${expected}$`));
   }
+  // ログインを中止しても、やり直したときに元の画面へ戻れるよう、戻り先を引き継ぐ。戻り先の Cookie は消す
+  await page.context().addCookies([{ name: "kaikei_return", value: "/expenses", domain: "localhost", path: "/auth/callback" }]);
+  await page.goto("/auth/callback?error=access_denied");
+  await expect(page).toHaveURL(/\/login\?error=cancelled&next=%2Fexpenses$/);
+  expect((await page.context().cookies("http://localhost:3100/auth/callback")).some((c) => c.name === "kaikei_return")).toBe(false);
+  // サイトの外は戻り先にしない
+  await page.goto(`/login?next=${encodeURIComponent("//evil.example.com")}`);
+  await expect(page.getByText("ログインのあと、開いていた画面に戻ります。")).toHaveCount(0);
   await page.goto("/login");
   // 手元では Google が未設定。英語のエラー画面に飛ばず、その場で知らせる
   await page.getByRole("button", { name: "Googleでログイン" }).click();
@@ -343,12 +351,34 @@ test("会計担当者は管理者の通知先を直せず、送れなかった�
   await expect(treasurer.getByLabel("新しい通知先")).toBeVisible();
 });
 
-test("最後の管理者は、自分の権限を外せない", async () => {
+test("管理者が1人のときは注意を出し、最後の管理者は外せず、会員の画面から管理者を増やせる", async () => {
+  const shortage = (p: Page) => p.getByText("管理者が1人です", { exact: true });
+  await treasurer.goto("/treasury");
+  await expect(shortage(treasurer)).toBeVisible();
+  await expect(treasurer.getByText("管理者に、もう1人指定するよう頼んでください。", { exact: false })).toBeVisible();
+  await admin.goto("/treasury/members");
+  await expect(shortage(admin)).toBeVisible();
+
+  // 最後の管理者は、権限を下げる・停止・退会の操作を出さない（DB でも止める。pgTAP で確認）
   await admin.goto("/treasury/members/00000000-0000-4000-8000-000000000004");
-  await admin.getByLabel("権限").selectOption("member");
-  await admin.getByRole("button", { name: "権限を変更する" }).click();
-  await confirmDialog(admin, "権限を変更する");
-  await expect(admin.getByText(/管理者/).filter({ hasText: /最後|1人/ }).first()).toBeVisible();
+  await expect(admin.getByText("最後の管理者なので、権限を変えられません。先に別の会員を管理者に指定してください。")).toBeVisible();
+  await expect(admin.getByLabel("権限")).toHaveCount(0);
+  await expect(admin.getByRole("button", { name: "利用を停止する" })).toHaveCount(0);
+  await expect(admin.getByRole("button", { name: "退会処理をする" })).toHaveCount(0);
+
+  // 会員の画面から1回で管理者に指定できる。2人になれば注意は消える
+  await admin.goto(`/treasury/members/${ID.treasurer}`);
+  await act(admin, "管理者に指定する", "権限を変更しました");
+  expect(sql(`select role from public.user_roles where user_id = '${ID.treasurer}'`)).toBe("admin");
+  await admin.goto("/treasury");
+  await expect(shortage(admin)).toHaveCount(0);
+  await admin.goto(`/treasury/members/${ID.treasurer}`);
+  await expect(admin.getByRole("button", { name: "管理者に指定する" })).toHaveCount(0);
+
+  // 次のテストのために会計担当者に戻す
+  await admin.getByLabel("権限").selectOption("treasurer");
+  await act(admin, "権限を変更する", "権限を変更しました");
+  expect(sql(`select role from public.user_roles where user_id = '${ID.treasurer}'`)).toBe("treasurer");
 });
 
 test("ログアウトすると、戻っても見られない", async () => {
@@ -356,7 +386,7 @@ test("ログアウトすると、戻っても見られない", async () => {
   await member.getByRole("button", { name: "ログアウト" }).click();
   await member.waitForURL("**/login");
   await member.goto("/expenses");
-  await expect(member).toHaveURL(/\/login$/);
+  await expect(member).toHaveURL(/\/login\?next=%2Fexpenses$/);
 });
 
 // 会計担当者の認証アプリを外すので、最後に行う

@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { BankDetails } from "@/components/bank/bank-details";
+import { toastError } from "@/components/form/login-again";
 import { Button } from "@/components/ui/button";
 import type { BankAccount } from "@/lib/crypto/bank";
 import { revealMyBankAccount } from "./actions";
@@ -20,7 +21,7 @@ export function BankReveal() {
           try {
             const r = await revealMyBankAccount();
             if (r.ok) setAccount(r.account);
-            else toast.error(r.error);
+            else toastError(r);
           } catch {
             toast.error("通信に失敗しました。電波の良い場所でもう一度お試しください");
           }

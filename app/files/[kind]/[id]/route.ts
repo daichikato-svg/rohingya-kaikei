@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getViewer } from "@/lib/auth";
 import { logUnexpected } from "@/lib/log";
+import { loginUrl } from "@/lib/return-path";
 import { createClient } from "@/lib/supabase/server";
 
 const EXPIRES_IN = 60; // 秒
@@ -14,8 +15,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   const { kind, id } = await params;
   const notFound = () => new NextResponse("ファイルが見つかりません", { status: 404 });
   const viewer = await getViewer();
-  // 新しいタブで開いたときに文字だけの画面で止まらないよう、ログインの画面へ移す
-  if (!viewer) return NextResponse.redirect(new URL("/login", request.url));
+  // 新しいタブで開いたときに文字だけの画面で止まらないよう、ログインの画面へ移す（ログインのあと、このファイルを開き直す）
+  if (!viewer) return NextResponse.redirect(new URL(loginUrl(request.nextUrl.pathname), request.url));
   if (viewer === "blocked") return NextResponse.redirect(new URL("/auth/signout", request.url));
   if (!z.uuid().safeParse(id).success) return notFound();
 

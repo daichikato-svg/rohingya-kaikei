@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
+import { AdminShortageAlert } from "@/components/admin/admin-shortage-alert";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Empty, List, ListLink, Stat } from "@/components/ui/data";
 import { Grid, Muted, Page } from "@/components/ui/layout";
+import { countActiveAdmins } from "@/lib/admins";
 import { requireTreasurer } from "@/lib/auth";
 import { dateText, dateTimeText, monthText, todayJst, yenText } from "@/lib/format";
 import { expenseStatus } from "@/lib/labels";
@@ -13,17 +15,18 @@ import { createClient } from "@/lib/supabase/server";
 export const metadata: Metadata = { title: "会計管理" };
 
 export default async function TreasuryHome() {
-  await requireTreasurer();
+  const viewer = await requireTreasurer();
   const supabase = await createClient();
   const fy = await getFiscalYear(todayJst());
   const countExpenses = (...status: ("submitted" | "reviewing" | "approved")[]) => supabase.from("expense_requests").select("id", { count: "exact", head: true }).in("status", status).is("deleted_at", null);
-  const [summary, waiting, approved, stats, expenses, notices] = await Promise.all([
+  const [summary, waiting, approved, stats, expenses, notices, admins] = await Promise.all([
     getReportSummary(fy.from, fy.to, "cash"),
     countExpenses("submitted", "reviewing"),
     countExpenses("approved"),
     supabase.rpc("collection_stats"),
     supabase.from("expense_requests").select("id, used_on, requested_amount, status, applicant:profiles!expense_requests_applicant_id_fkey(full_name), categories(name)").is("deleted_at", null).not("status", "in", "(draft,withdrawn)").order("last_submitted_at", { ascending: false }).order("id").limit(5),
     supabase.from("notices").select("id, title, created_at").eq("importance", "important").order("created_at", { ascending: false }).limit(3),
+    countActiveAdmins(),
   ]);
   if (waiting.error || approved.error) throw new Error("query failed");
   const collections = must(stats);
@@ -32,6 +35,7 @@ export default async function TreasuryHome() {
   const recent = must(expenses);
   return (
     <Page title="概要">
+      <AdminShortageAlert count={admins} viewerIsAdmin={viewer.isAdmin} />
       <Muted>{fy.year}年度（{monthText(fy.from)}〜{monthText(fy.to)}）・現金収支ベース</Muted>
       <Grid cols={4}>
         <Stat label="収入総額" value={yenText(summary.income_total)} />
