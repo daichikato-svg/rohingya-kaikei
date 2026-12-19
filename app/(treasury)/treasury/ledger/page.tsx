@@ -59,8 +59,8 @@ export default async function LedgerPage({ searchParams }: { searchParams: Searc
           { label: "内容", cell: (r) => <Link href={`/treasury/ledger/${r.id}`}><strong>{txnTitle(r)}</strong></Link> },
           { label: "区分", cell: (r) => r.categories.name },
           { label: "種類", cell: (r) => <Row>{sourceLabel[r.source]}{r.source !== "reversal" && reversed.has(r.id) && <Badge>取消・訂正済み</Badge>}</Row> },
-          { label: "収入", numeric: true, cell: (r) => (r.direction === "income" ? yenText(r.signed_amount) : "") },
-          { label: "支出", numeric: true, cell: (r) => (r.direction === "expense" ? yenText(r.signed_amount) : "") },
+          { label: "収入", numeric: true, cell: (r) => (r.direction === "income" ? yenText(r.signed_amount) : null) },
+          { label: "支出", numeric: true, cell: (r) => (r.direction === "expense" ? yenText(r.signed_amount) : null) },
         ]} />
       </Card>
       <Pager page={page} hasNext={all.length > PAGE_SIZE} href={(p) => toQuery({ ...q, page: String(p) })} />
