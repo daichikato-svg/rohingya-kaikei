@@ -11,7 +11,7 @@ import { Muted, Page, Row } from "@/components/ui/layout";
 import { requireMember } from "@/lib/auth";
 import { dateTimeText } from "@/lib/format";
 import { roleLabel } from "@/lib/labels";
-import { must } from "@/lib/queries";
+import { maybe, must } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import { requestNotifyEmail, resetNotifyEmail, signOut, updateProfile } from "./actions";
 import { BankReveal } from "./bank-reveal";
@@ -26,8 +26,7 @@ export default async function MyPage() {
     supabase.from("bank_accounts").select("account_last4, updated_at").eq("user_id", viewer.id).maybeSingle(),
   ]);
   const p = must(profileResult);
-  if (bankResult.error) throw new Error("query failed");
-  const bank = bankResult.data;
+  const bank = maybe(bankResult);
   return (
     <Page title="マイページ" narrow>
       <Card title="プロフィール">

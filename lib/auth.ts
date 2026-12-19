@@ -3,11 +3,12 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { cache } from "react";
+import { logRpcFailure } from "@/lib/log";
 import { flushOutbox } from "@/lib/mail/outbox";
 import { isStampFresh, MFA_COOKIE, stampSubject } from "@/lib/mfa-stamp";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { loginUrl } from "@/lib/return-path";
-import { createClient } from "@/lib/supabase/server";
+import { createClient, type ServerClient } from "@/lib/supabase/server";
 import { PAGE_PATH_HEADER, treasuryReturnPath } from "@/lib/treasury-path";
 import type { Enums } from "@/lib/supabase/database.types";
 
@@ -99,11 +100,11 @@ export async function isMfaFresh(): Promise<boolean> {
  * 認証コードを確かめる前に呼び、会員ごとの回数（15分で10回）を数える。
  * Supabase Auth の回数制限は IP ごとで、本番ではすべて同じサーバーから届くため。上限を超えたら案内文を返す
  */
-export async function noteMfaAttempt(supabase: Awaited<ReturnType<typeof createClient>>): Promise<string | null> {
+export async function noteMfaAttempt(supabase: ServerClient): Promise<string | null> {
   const { error } = await supabase.rpc("note_mfa_attempt");
   if (!error) return null;
   if (error.code === "P0001") return error.message;
-  console.error(`rpc note_mfa_attempt failed: ${error.code}`);
+  logRpcFailure("note_mfa_attempt", error);
   return "認証コードを確認できませんでした。もう一度お試しください";
 }
 
@@ -113,6 +114,6 @@ export async function noteMfaAttempt(supabase: Awaited<ReturnType<typeof createC
  */
 export async function logMfaChange(actor: string, user: string, kind: "enroll" | "remove" | "reset") {
   const { error } = await createAdminClient().rpc("log_mfa_change", { p_actor: actor, p_user: user, p_kind: kind });
-  if (error) console.error(`rpc log_mfa_change failed: ${error.code}`);
+  if (error) logRpcFailure("log_mfa_change", error);
   else after(flushOutbox);
 }

@@ -8,7 +8,7 @@ import { countActiveAdmins } from "@/lib/admins";
 import { requireTreasurer } from "@/lib/auth";
 import { dateText, dateTimeText, monthText, todayJst, yenText } from "@/lib/format";
 import { expenseStatus } from "@/lib/labels";
-import { must } from "@/lib/queries";
+import { must, mustCount } from "@/lib/queries";
 import { getFiscalYear, getReportSummary } from "@/lib/reports";
 import { createClient } from "@/lib/supabase/server";
 
@@ -28,7 +28,8 @@ export default async function TreasuryHome() {
     supabase.from("notices").select("id, title, created_at").eq("importance", "important").order("created_at", { ascending: false }).limit(3),
     countActiveAdmins(),
   ]);
-  if (waiting.error || approved.error) throw new Error("query failed");
+  const waitingCount = mustCount(waiting);
+  const approvedCount = mustCount(approved);
   const collections = must(stats);
   const sum = (key: "unpaid_count" | "reported_count") => collections.reduce((s, c) => s + c[key], 0);
   const important = must(notices);
@@ -42,8 +43,8 @@ export default async function TreasuryHome() {
         <Stat label="支出総額" value={yenText(summary.expense_total)} />
         <Stat label="収支差額" value={yenText(summary.net)} tone={summary.net < 0 ? "danger" : undefined} />
         <Stat label="現在の残高" value={yenText(summary.closing_balance)} note={summary.opening_registered ? `期首残高 ${yenText(summary.opening_balance)}` : "この年度の期首残高は未登録"} />
-        <Stat label="確認待ち・確認中の申請" value={`${waiting.count}件`} href="/treasury/expenses?status=open" tone={waiting.count ? "warning" : undefined} />
-        <Stat label="承認済み・振込待ち" value={`${approved.count}件`} href="/treasury/expenses?status=approved" tone={approved.count ? "warning" : undefined} />
+        <Stat label="確認待ち・確認中の申請" value={`${waitingCount}件`} href="/treasury/expenses?status=open" tone={waitingCount ? "warning" : undefined} />
+        <Stat label="承認済み・振込待ち" value={`${approvedCount}件`} href="/treasury/expenses?status=approved" tone={approvedCount ? "warning" : undefined} />
         <Stat label="未払いの徴収" value={`${sum("unpaid_count")}件`} href="/treasury/collections" />
         <Stat label="送金報告済み・未確認" value={`${sum("reported_count")}件`} href="/treasury/collections" tone={sum("reported_count") ? "warning" : undefined} />
       </Grid>
