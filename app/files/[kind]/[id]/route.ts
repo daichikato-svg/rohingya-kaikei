@@ -10,11 +10,13 @@ const EXPIRES_IN = 60; // 秒
  * 領収書などの表示。行が読めるか（本人か、MFA を通した会計担当者か）を RLS で確認してから、
  * 短い期限の署名付きURLに移動させる。署名付きURLの発行にも Storage の RLS が効く。
  */
-export async function GET(_: NextRequest, { params }: { params: Promise<{ kind: string; id: string }> }) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ kind: string; id: string }> }) {
   const { kind, id } = await params;
   const notFound = () => new NextResponse("ファイルが見つかりません", { status: 404 });
   const viewer = await getViewer();
-  if (!viewer || viewer === "blocked") return new NextResponse("ログインしてください", { status: 401 });
+  // 新しいタブで開いたときに文字だけの画面で止まらないよう、ログインの画面へ移す
+  if (!viewer) return NextResponse.redirect(new URL("/login", request.url));
+  if (viewer === "blocked") return NextResponse.redirect(new URL("/auth/signout", request.url));
   if (!z.uuid().safeParse(id).success) return notFound();
 
   // 読み込みに失敗したときは「見つからない」と取り違えず、やり直せる案内を返す

@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { Muted } from "@/components/ui/layout";
+import { shownMessage } from "@/lib/shown-error";
 import { MfaRequiredError, uploadFile, type UploadKind } from "@/lib/upload-client";
 import { FilePicker } from "./file-picker";
 import { MfaDialog } from "./mfa-dialog";
@@ -21,12 +23,14 @@ export function AttachButton({ kind, targetId }: { kind: UploadKind; targetId: s
         router.refresh();
       } catch (e) {
         if (e instanceof MfaRequiredError) setWaiting(file);
-        else toast.error(e instanceof Error ? e.message : "アップロードに失敗しました");
+        else toast.error(shownMessage(e));
       }
     });
   return (
     <>
       <FilePicker disabled={pending} onPick={([file]) => upload(file)} />
+      {/* 画像の縮小と送信には数秒かかるので、押せない間の理由を見せる */}
+      {pending && <div role="status"><Muted>画像を送信しています…</Muted></div>}
       <MfaDialog
         open={waiting !== null}
         onClose={() => setWaiting(null)}

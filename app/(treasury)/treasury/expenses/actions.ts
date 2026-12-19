@@ -1,8 +1,8 @@
 "use server";
 
 import { z } from "zod";
-import { defineAction, rpc } from "@/lib/action";
-import { id, key, optionalText, pastDate, requiredText, yen } from "@/lib/validation/fields";
+import { defineAction, rpc, UserError } from "@/lib/action";
+import { id, key, optionalText, pastDate, requiredText, revision, yen } from "@/lib/validation/fields";
 
 const reason = requiredText(500, "理由を入力してください");
 
@@ -10,7 +10,9 @@ export const reviewExpense = defineAction("treasurer", z.object({ id }), async (
   await rpc("review_expense", { p_id: v.id });
   return { message: "確認中にしました" };
 });
-export const approveExpense = defineAction("treasurer", z.object({ id, amount: yen, reason: optionalText(500), revision: z.coerce.number().int() }), async (v) => {
+export const approveExpense = defineAction("treasurer", z.object({ id, amount: yen, reason: optionalText(500), revision }), async (v) => {
+  // 画面の版番号が届いていないときは、「申請内容が変更されています」と誤解させずに読み込み直しを案内する
+  if (v.revision === null) throw new UserError("画面を読み込み直してから、もう一度承認してください");
   await rpc("approve_expense", { p_id: v.id, p_amount: v.amount, p_reason: v.reason, p_revision: v.revision });
   return { message: "承認しました" };
 });

@@ -46,7 +46,7 @@ export default async function TreasuryExpensesPage({ searchParams }: { searchPar
   const active = ["status", "name", "project", "type", "month"].some((k) => q[k]);
   return (
     <Page title="経費申請">
-      <Filter active={active}>
+      <Filter active={active} clearHref="/treasury/expenses">
         <FilterItem label="会員名"><Input name="name" defaultValue={q.name} /></FilterItem>
         <FilterItem label="申請状況">
           <Select name="status" defaultValue={q.status ?? ""}>

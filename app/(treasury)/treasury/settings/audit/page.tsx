@@ -33,7 +33,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
   const all = must(await query.order("id", { ascending: false }).range(...pageRange(page)));
   return (
     <Page title="操作履歴" back={{ href: "/treasury/settings", label: "設定" }}>
-      <Filter active={filtered}>
+      <Filter active={filtered} clearHref="/treasury/settings/audit">
         <FilterItem label="操作"><Select name="action" defaultValue={q.action ?? ""}><option value="">すべて</option>{Object.entries(auditLabel).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></FilterItem>
         <FilterItem label="操作者"><Input name="name" defaultValue={q.name} /></FilterItem>
         <FilterItem label="開始日"><Input type="date" name="from" defaultValue={q.from} /></FilterItem>

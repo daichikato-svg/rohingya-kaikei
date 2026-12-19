@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Alert, Details, Stat } from "@/components/ui/data";
 import { Grid, Muted, Page, Row } from "@/components/ui/layout";
+import { NewTabLink } from "@/components/ui/new-tab-link";
 import { requireTreasurer } from "@/lib/auth";
 import { dateText, yenText } from "@/lib/format";
 import { collectionStatus, methodLabel } from "@/lib/labels";
@@ -67,7 +68,7 @@ export default async function TreasuryCollectionPage({ params }: { params: Promi
                   {m.status !== "unpaid" && m.reported_paid_on && (
                     <p className={styles.meta}>
                       {dateText(m.reported_paid_on)}・{m.payment_method && methodLabel[m.payment_method]}
-                      {m.report_attachment_path && !m.attachment_purged_at && <>・<a href={`/files/proof/${m.id}`} target="_blank" rel="noreferrer">画像</a></>}
+                      {m.report_attachment_path && !m.attachment_purged_at && <>・<NewTabLink href={`/files/proof/${m.id}`}>画像</NewTabLink></>}
                     </p>
                   )}
                   {m.status !== "unpaid" && m.report_note && <p className={styles.meta}>メモ：{m.report_note}</p>}

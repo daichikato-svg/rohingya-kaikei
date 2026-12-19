@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ActionForm } from "@/components/form/action-form";
 import { TextField } from "@/components/form/inputs";
+import { SubmitButton } from "@/components/form/submit-button";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -62,7 +63,7 @@ export default async function MyPage() {
         </Card>
       )}
       <Row between>
-        <form action={signOut}><Button type="submit" variant="outline">ログアウト</Button></form>
+        <form action={signOut}><SubmitButton variant="outline" pendingLabel="ログアウト中…">ログアウト</SubmitButton></form>
         <Muted><Link href="/privacy">個人情報の利用目的</Link></Muted>
       </Row>
     </Page>

@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Alert, Details } from "@/components/ui/data";
 import { Muted, Page, Split } from "@/components/ui/layout";
+import { NewTabLink } from "@/components/ui/new-tab-link";
 import { requireTreasurer } from "@/lib/auth";
 import { dateText, dateTimeText, yenText } from "@/lib/format";
 import { sourceLabel } from "@/lib/labels";
@@ -48,7 +49,7 @@ export default async function TransactionPage({ params }: { params: Promise<{ id
               <Card title="領収書">
                 {!m.receipt_path ? <><Muted>画像か PDF を1つ添付できます（任意）。添付した後は差し替えられません。</Muted><AttachButton kind="manual" targetId={m.id} /></>
                   : m.receipt_purged_at ? <Muted>保管期間が過ぎたため削除済みです。</Muted>
-                  : <a href={`/files/manual/${m.id}`} target="_blank" rel="noreferrer">添付した領収書を表示する</a>}
+                  : <NewTabLink href={`/files/manual/${m.id}`}>添付した領収書を表示する</NewTabLink>}
               </Card>
             )}
           </>

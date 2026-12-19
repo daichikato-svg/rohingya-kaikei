@@ -15,6 +15,7 @@ Next.js固有の規約は `AGENTS.md`（create-next-app が生成したもの）
 | `docs/db-design.md` | DB設計の初版（実装前にレビューして確定する） |
 | `docs/implementation-plan.md` | 実装の順番とチェックリスト |
 | `docs/setup.md` | 環境構築とdev/prodの設定手順 |
+| `docs/infrastructure.md` | インフラ構成の検証（クラウドの比較）、アーキテクチャ図、監視・障害対応・引き継ぎ |
 
 - `requirements.md` と `spec.md` が食い違う場合は、`requirements.md` の「決定事項」に従う。
 - どちらにも書かれていない仕様、判断が分かれる仕様は、**勝手に決めずにユーザーに質問する**。
