@@ -9,12 +9,13 @@ import type { ActionResult } from "@/lib/action-types";
 import { getViewer, logMfaChange, noteMfaAttempt } from "@/lib/auth";
 import { decryptBankAccount, encryptBankAccount, type BankAccount } from "@/lib/crypto/bank";
 import { appBaseUrl } from "@/lib/env";
+import { logUnexpected } from "@/lib/log";
 import { sendMail } from "@/lib/mail/send";
 import { MFA_COOKIE } from "@/lib/mfa-stamp";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { bankSchema } from "@/lib/validation/bank";
-import { optionalText, requiredText } from "@/lib/validation/fields";
+import { optionalText, requiredText, totpCode } from "@/lib/validation/fields";
 
 export const updateProfile = defineAction("member", z.object({ fullName: requiredText(100, "氏名を入力してください"), grade: optionalText(20), cohort: optionalText(20) }), async (v) => {
   await rpc("update_my_profile", { p_full_name: v.fullName, p_grade: v.grade, p_cohort: v.cohort });
@@ -36,7 +37,10 @@ export async function revealMyBankAccount(): Promise<{ ok: true; account: BankAc
     if (!row) return { ok: false, error: "口座が登録されていません" };
     return { ok: true, account: decryptBankAccount(viewer.id, row.ciphertext, row.key_version) };
   } catch (e) {
-    return { ok: false, error: e instanceof UserError ? e.message : "口座情報を表示できませんでした" };
+    if (e instanceof UserError) return { ok: false, error: e.message };
+    // 鍵の設定ミスなどで復号できないとき。口座の中身は記録しない
+    logUnexpected("revealMyBankAccount", e);
+    return { ok: false, error: "口座情報を表示できませんでした" };
   }
 }
 
@@ -93,7 +97,10 @@ export async function startTotpEnrollment(): Promise<{ ok: true; factorId: strin
   const { data } = await supabase.auth.mfa.listFactors();
   for (const f of data?.all ?? []) if (f.status === "unverified") await supabase.auth.mfa.unenroll({ factorId: f.id });
   const { data: factor, error } = await supabase.auth.mfa.enroll({ factorType: "totp", friendlyName: "認証アプリ", issuer: "会計局" });
-  if (error) return { ok: false, error: "登録を始められませんでした" };
+  if (error) {
+    logUnexpected("startTotpEnrollment", error);
+    return { ok: false, error: "登録を始められませんでした" };
+  }
   return { ok: true, factorId: factor.id, qr: factor.totp.qr_code, secret: factor.totp.secret };
 }
 
@@ -101,7 +108,10 @@ export async function startTotpEnrollment(): Promise<{ ok: true; factorId: strin
 export async function removeTotp(form: FormData): Promise<ActionResult> {
   const viewer = await getViewer();
   if (!viewer || viewer === "blocked") return { ok: false, error: "ログインし直してください" };
-  const code = String(form.get("code") ?? "").trim();
+  // 形式が違うコードは、試行回数を使わずに、Auth にも送らずに返す
+  const parsed = totpCode.safeParse(form.get("code"));
+  if (!parsed.success) return { ok: false, error: "6桁の数字を入力してください" };
+  const code = parsed.data;
   const supabase = await createClient();
   const { data } = await supabase.auth.mfa.listFactors();
   const factor = data?.totp[0];
