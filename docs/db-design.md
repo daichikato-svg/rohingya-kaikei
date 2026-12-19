@@ -48,6 +48,11 @@
   - 会計担当者が直せる通知先は一般会員だけ。会計担当者と管理者の通知先は管理者が直す（`set_member_notify_email`）。
   - 退会で権限が一般会員に戻るときは、ほかの管理者に「権限の変更」を知らせる（`set_member_status`）。
   - 新規登録はトリガーでも Google 以外を拒否する。手元の開発とテストだけ、`supabase/seed.sql` が入れる `private.dev_flags` の `allow_password_signup` で Email を許す（`private.handle_new_user`）。
+- 2026-12-19 の決定事項（#82・#71）で、次を変えた。
+  - サイト内通知（`notifications`）は、未読も含めて作成から1年で消す（`purge_old_notifications()`）。メールの記録の整理（`purge_old_emails()`）と同じく、サーバーが送信待ちのメールを送り終えたときに呼ぶ。
+  - 退会の処理（`set_member_status` で `withdrawn`）で、その会員の通知を消す（口座情報と同じ扱い。退会するとログインできず、本人は読めないため）。会計の記録と操作履歴は残す。
+  - `email_outbox.user_id` を追加し、`private.enqueue_mail` で宛先の会員を記録する。既存の行は、宛先のアドレスが1人の会員にだけ一致するときに埋める。
+  - `list_failed_emails()` が会員の id（`user_id`）も返す（「送れなかったメール」から会員の画面へ移るため）。宛先のアドレスは引き続き返さない。
 
 ### 動作（仕様の確認が必要なもの）
 
@@ -322,9 +327,9 @@
 
 **notices**：id, title, body, importance, author_id, created_at, updated_at, deleted_at
 
-**notifications**（サイト内通知）：id, user_id, type, title, body, link, read_at null, created_at
+**notifications**（サイト内通知）：id, user_id, type, title, body, link, read_at null, created_at。作成から1年で消す。退会したら消す（#82）
 
-**email_outbox**（送信待ちメール。再送とdevでの宛先制限に使う）：id, to_address, template, payload jsonb, status（pending/sent/failed/skipped）, attempts, last_error, created_at, sent_at
+**email_outbox**（送信待ちメール。再送とdevでの宛先制限に使う）：id, user_id null（宛先の会員。#71）, to_address, template, payload jsonb, status（pending/sending/sent/failed/skipped）, attempts, last_error, claimed_at, created_at, sent_at
 
 ### 操作履歴
 
@@ -362,14 +367,15 @@
 | `create_manual_income(...)` / `create_manual_expense(...)` | 会計担当者・aal2 | 記録と台帳追加を同時に |
 | `reverse_transaction(id, reason)` / `correct_transaction(id, new_amount, reason)` | 会計担当者・aal2 | 打ち消し取引（＋正しい取引）を元の日付で追加 |
 | `set_member_role(user_id, role)` | 管理者・aal2 | 最後の管理者は降格不可 |
-| `set_member_status(user_id, status)` | 会計担当者（一般会員のみ）／管理者 | 退会は振込待ちがあれば拒否し、口座情報を削除 |
+| `set_member_status(user_id, status)` | 会計担当者（一般会員のみ）／管理者 | 退会は振込待ちがあれば拒否し、口座情報とサイト内通知を削除（#82） |
 | `report_summary(from_month, to_month, basis)` | 会計担当者 | 期間集計。すべての画面がこれを使う |
 | `note_mfa_attempt()` | 本人 | 認証コードの確認の前に呼び、15分で10回を超えたら止める |
 | `note_upload_request(actor)` | サーバー | アップロード用URLの発行の前に呼び、1時間で30回を超えたら止める |
 | `return_expense(id, reason)` / `delete_expense(id, reason)` | 会計担当者・aal2 | 承認前に加え、承認済みで振込額が0円の申請も差し戻し・削除（取消）できる。承認の記録は外す。削除したときは申請者に理由をサイト内で知らせる（#13） |
 | `update_collection(...)` | 会計担当者・aal2 | 送金報告（または入金確認）のあとは1人あたりの金額を変えられない。内容を変えたら、すでに対象の会員全員に知らせる（#14） |
 | `purge_old_emails()` | サーバー | 送信済み・失敗・送らなかったメールの記録を90日で消す（#15） |
-| `list_failed_emails()` | 会計担当者・aal2 | 送れなかったメールの一覧。宛先は返さず、エラー文の中のアドレスも伏せる（#31） |
+| `purge_old_notifications()` | サーバー | サイト内通知を、未読も含めて作成から1年で消す（#82） |
+| `list_failed_emails()` | 会計担当者・aal2 | 送れなかったメールの一覧。宛先は返さず、エラー文の中のアドレスも伏せる（#31）。会員の id を返す（#71） |
 | `log_mfa_change(actor, user, kind)` | サーバー | 認証アプリの登録・削除・管理者による解除を操作履歴に残し、削除と解除は本人に知らせる（#28・#12） |
 | `assert_can_reset_mfa(user)` | 管理者・aal2 | ほかの会員の認証アプリの登録を解除してよいかを確かめる。解除はこのあとサーバーが Auth の管理 API で行う（#12） |
 

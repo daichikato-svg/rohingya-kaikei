@@ -52,7 +52,7 @@ npm run test:db                            # RLS と DB 関数（手元の DB �
 npx playwright install chromium            # 初回だけ
 npm run test:e2e                           # 画面の通し操作、APIの直接呼び出し、同時実行、メール
 npm run test:e2e:webkit                    # 同じテストを iPhone Safari と同じエンジンで（ブラウザは Docker の中で動く）
-npm run test:backup                        # バックアップを作り、空の DB に復元して件数と残高を比べる
+npm run test:backup                        # バックアップを作り、空の DB に復元して件数と残高を比べる。画像も暗号化して戻せるか確かめる
 ```
 
 E2E は、実行のたびに**手元の DB を初期化する**。手元以外の Supabase には接続しないようになっている。
@@ -178,8 +178,9 @@ select private.bootstrap_admin('<その人の @keio.jp アドレス>');
 | 名前 | 用途 |
 | --- | --- |
 | `SUPABASE_DB_URL_PROD` | 週次バックアップ用の接続文字列 |
+| `SUPABASE_SECRET_KEY_PROD` | 週次バックアップで画像を取り出すための prod の secret key（`SUPABASE_URL_PROD` と組で使う） |
 | `BACKUP_AGE_RECIPIENT`（シークレットではなく **Variables** に入れる） | バックアップの暗号化に使う age の公開鍵（`age1...`） |
-| `SUPABASE_URL_DEV` / `SUPABASE_URL_PROD` と各 publishable key | 毎日の休止対策アクセス |
+| `SUPABASE_URL_DEV` / `SUPABASE_URL_PROD` と各 publishable key | 毎日の休止対策アクセス（`SUPABASE_URL_PROD` は画像のバックアップでも使う） |
 
 - `SUPABASE_DB_URL_PROD` は、Supabase の Connect に出る **Session pooler** の接続文字列を使う。Direct connection は IPv6 専用で、GitHub Actions からつながらない。
 - 定期実行は、既定のブランチ（`main`）に入ってから動き始める。
@@ -195,9 +196,20 @@ select private.bootstrap_admin('<その人の @keio.jp アドレス>');
 
 ### バックアップと復元
 
-> **リポジトリを公開する場合**：公開リポジトリの Artifacts は、GitHub にログインした人なら誰でもダウンロードできる。そのため `backup.yml` は公開リポジトリでは失敗するようにしてある。バックアップ専用の**非公開リポジトリ**を作り、`backup.yml` と `scripts/backup-db.sh` とシークレットをそちらに置く。また、公開リポジトリの定期実行は、60日間更新がないと自動で止まる（`keepalive.yml` も非公開側に置けば避けられる）。
+> **リポジトリを公開する場合**：公開リポジトリの Artifacts は、GitHub にログインした人なら誰でもダウンロードできる。そのため `backup.yml` は公開リポジトリでは失敗するようにしてある。バックアップ専用の**非公開リポジトリ**を作り、`backup.yml` と `scripts/backup-db.sh`・`scripts/backup-files.sh`・`scripts/storage-archive.py`・`scripts/age.sh` とシークレットをそちらに置く。また、公開リポジトリの定期実行は、60日間更新がないと自動で止まる（`keepalive.yml` も非公開側に置けば避けられる）。
 
-毎週日曜3時に DB のダンプを age で暗号化し、Actions の Artifacts に90日間残す。**領収書などの画像は含まれない**。口座情報を読むには、バックアップとは別に `BANK_ENCRYPTION_KEYS` も必要。
+毎週日曜3時に、次の2つを同じ age の公開鍵で暗号化し、Actions の Artifacts に残す。DB は `kaikei-db-backup` に90日間、画像は `kaikei-files-backup` に15日間（最新の2〜3回分）。口座情報を読むには、バックアップとは別に `BANK_ENCRYPTION_KEYS` も必要。
+
+| ファイル | 中身 | 作るスクリプト |
+| --- | --- | --- |
+| `kaikei-YYYYMMDD.dump.age` | DB のダンプ（`public`・`private`・`auth`） | `scripts/backup-db.sh` |
+| `kaikei-YYYYMMDD.files.tar.age` | 非公開バケット `receipts`・`payment-proofs`・`manual-receipts` の画像（tar。先頭に一覧の `manifest.json`） | `scripts/backup-files.sh` |
+
+- 画像の一覧は DB の `storage.objects` から取り、画像は Storage の API で取る（2026-12-19 決定、#59）。Supabase の自動バックアップは画像を含まないため。
+- 画像の取り出しには secret key（`SUPABASE_SECRET_KEY_PROD`）が要る。この鍵は DB と Storage を何でも読み書きできるので、`SUPABASE_DB_URL_PROD` と同じく、バックアップ専用の非公開リポジトリのシークレットにだけ置く。
+- 平文の画像はディスクに書かない（取り出しながら tar にまとめ、そのまま age に渡す）。
+- 画像のバックアップは毎回すべての画像を入れるので、最新の1つがあれば戻せる。Artifacts の容量（GitHub Free の Organization で 500MB）に収めるため、15日で消す。保管期間を過ぎて消した画像は、その後のバックアップには入らない。
+- 画像は毎回すべて取り出すので、Supabase の転送量（無料枠は月5GB）を使う。画像の合計が数百MBを超えたら、Supabase の Usage で転送量を確かめる（画像の合計が1GBなら、バックアップだけで月に約4GB）。
 
 認証アプリの秘密・ログイン中のセッション・使い捨てのトークンは**入れない**（漏れたときに、認証コードを作られたりなりすまされたりしないため）。復元したあとは、会計担当者が認証アプリを登録し直し、全員がログインし直す。age は改ざんも検知するので、書き換えられたファイルは復号できない（`npm run test:backup` で確かめている）。
 
@@ -211,7 +223,17 @@ pg_restore --no-owner --no-privileges -d "<空のDBの接続文字列>" kaikei.d
 rm kaikei.dump
 ```
 
-手元の空の PostgreSQL への復元では、件数と残高の一致を確認した。Supabase のプロジェクトには `auth` の表が最初からあるため、そのままでは衝突する。Supabase への復元手順は、公開前に dev で一度試して確定する。
+画像は、DB を戻したあとに戻す。バケットは、先にマイグレーション（`npx supabase db push`）で作っておく。同じパスの画像は上書きするので、途中で止まってもやり直せる。一覧（`manifest.json`）と中身が合わない、改ざんされているときは途中で止まる。
+
+```bash
+# 中身の確認（画像はディスクに書かれない）
+scripts/age.sh -d -i kaikei-backup-key.txt < kaikei-YYYYMMDD.files.tar.age | tar -t
+# 戻す先の Supabase の URL と secret key を指定して、Storage にアップロードする
+SUPABASE_URL=https://<project>.supabase.co SUPABASE_SECRET_KEY=<secret key> \
+  scripts/restore-files.sh kaikei-backup-key.txt kaikei-YYYYMMDD.files.tar.age
+```
+
+手元の空の PostgreSQL への復元では、件数と残高の一致を確認した。画像は、手元の Supabase で、消したあとに戻すと同じ中身と種類になることを確認した（`npm run test:backup`）。Supabase のプロジェクトには `auth` の表が最初からあるため、そのままでは衝突する。Supabase への復元手順は、公開前に dev で一度試して確定する。
 
 ### 認証アプリを失くした
 
