@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Card } from "@/components/ui/card";
 import { DataTable, Pager } from "@/components/ui/data";
 import { Filter, FilterItem } from "@/components/ui/filter";
@@ -6,7 +7,7 @@ import { Input, Select } from "@/components/ui/input";
 import { Page } from "@/components/ui/layout";
 import { requireAdmin } from "@/lib/auth";
 import { dateTimeText } from "@/lib/format";
-import { auditLabel } from "@/lib/labels";
+import { auditLabel, auditTable, auditTargetHref } from "@/lib/labels";
 import { PAGE_SIZE, pageRange, parsePage } from "@/lib/paging";
 import { must } from "@/lib/queries";
 import { readSearch, toQuery, type Search } from "@/lib/search";
@@ -43,12 +44,24 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
           { label: "日時", cell: (r) => dateTimeText(r.created_at) },
           { label: "操作者", cell: (r) => r.actor?.full_name ?? "システム" },
           { label: "操作", cell: (r) => auditLabel[r.action] ?? r.action },
-          { label: "対象", cell: (r) => <span className={styles.target}>{r.target_table}<br />{r.target_id}</span> },
+          { label: "対象", cell: (r) => <AuditTarget table={r.target_table} id={r.target_id} /> },
           { label: "変更前", cell: (r) => <span className={styles.values}>{values(r.before)}</span> },
           { label: "変更後", cell: (r) => <span className={styles.values}>{values(r.after)}</span> },
         ]} />
       </Card>
       <Pager page={page} hasNext={all.length > PAGE_SIZE} href={(p) => toQuery({ ...q, page: String(p) })} />
     </Page>
+  );
+}
+
+/** 対象の種類を画面の言葉で出し、開ける画面があればリンクにする。ID は問い合わせ用に小さく残す */
+function AuditTarget({ table, id }: { table: string | null; id: string | null }) {
+  const href = auditTargetHref(table, id);
+  const name = table && Object.hasOwn(auditTable, table) ? auditTable[table] : (table ?? "—");
+  return (
+    <span className={styles.target}>
+      {href ? <Link href={href}>{name}</Link> : name}
+      {id && <><br /><small>{id}</small></>}
+    </span>
   );
 }
