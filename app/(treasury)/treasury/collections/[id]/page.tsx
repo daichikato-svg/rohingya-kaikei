@@ -12,7 +12,7 @@ import { requireTreasurer } from "@/lib/auth";
 import { dateText, yenText } from "@/lib/format";
 import { collectionStatus, methodLabel } from "@/lib/labels";
 import { isUuid } from "@/lib/paging";
-import { must } from "@/lib/queries";
+import { maybe, must } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import { confirmPayment, deleteCollection, returnPayment } from "../actions";
 import styles from "./page.module.css";
@@ -28,10 +28,11 @@ export default async function TreasuryCollectionPage({ params }: { params: Promi
   const [request, members, stats] = await Promise.all([
     supabase.from("collection_requests").select("*, categories(name)").eq("id", id).is("deleted_at", null).maybeSingle(),
     supabase.from("collection_members").select("*, member:profiles!collection_members_user_id_fkey(full_name, status)").eq("collection_request_id", id),
-    supabase.rpc("collection_stats"),
+    // 集計は DB 関数の結果から、この依頼の1行だけを受け取る
+    supabase.rpc("collection_stats").eq("id", id).maybeSingle(),
   ]);
-  const c = request.data;
-  const stat = must(stats).find((s) => s.id === id);
+  const c = maybe(request);
+  const stat = maybe(stats);
   if (!c || !stat) notFound();
   const rows = must(members).sort((a, b) => order[a.status] - order[b.status] || a.member.full_name.localeCompare(b.member.full_name, "ja"));
   const locked = stat.confirmed_count > 0;
