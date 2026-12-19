@@ -36,3 +36,11 @@ export const optionalText = (max: number) =>
   z.preprocess((v) => text(v) || null, z.string().max(max, `${max}文字以内で入力してください`).nullable());
 export const checkbox = z.preprocess((v) => v === "on" || v === "true", z.boolean());
 export const key = z.string().min(8).max(100);
+
+/** 認証アプリのコード。「123 456」のような区切りや全角数字も受け付ける */
+export const totpCode = z.preprocess(
+  (v) => (typeof v === "string" ? toHalf(v).replace(/\s/g, "") : ""),
+  z.string().regex(/^\d{6}$/, "6桁の数字を入力してください"),
+);
+/** 通知先メールの確認リンクのトークン（32バイトの base64url） */
+export const notifyToken = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
