@@ -345,12 +345,34 @@ test("会計担当者は管理者の通知先を直せず、送れなかった�
   expect(await treasurer.content()).not.toContain("typo-addr");
 });
 
-test("最後の管理者は、自分の権限を外せない", async () => {
+test("管理者が1人のときは注意を出し、最後の管理者は外せず、会員の画面から管理者を増やせる", async () => {
+  const shortage = (p: Page) => p.getByText("管理者が1人です", { exact: true });
+  await treasurer.goto("/treasury");
+  await expect(shortage(treasurer)).toBeVisible();
+  await expect(treasurer.getByText("管理者に、もう1人指定するよう頼んでください。", { exact: false })).toBeVisible();
+  await admin.goto("/treasury/members");
+  await expect(shortage(admin)).toBeVisible();
+
+  // 最後の管理者は、権限を下げる・停止・退会の操作を出さない（DB でも止める。pgTAP で確認）
   await admin.goto("/treasury/members/00000000-0000-4000-8000-000000000004");
-  await admin.getByLabel("権限").selectOption("member");
-  await admin.getByRole("button", { name: "権限を変更する" }).click();
-  await confirmDialog(admin, "権限を変更する");
-  await expect(admin.getByText(/管理者/).filter({ hasText: /最後|1人/ }).first()).toBeVisible();
+  await expect(admin.getByText("最後の管理者なので、権限を変えられません。先に別の会員を管理者に指定してください。")).toBeVisible();
+  await expect(admin.getByLabel("権限")).toHaveCount(0);
+  await expect(admin.getByRole("button", { name: "利用を停止する" })).toHaveCount(0);
+  await expect(admin.getByRole("button", { name: "退会処理をする" })).toHaveCount(0);
+
+  // 会員の画面から1回で管理者に指定できる。2人になれば注意は消える
+  await admin.goto(`/treasury/members/${ID.treasurer}`);
+  await act(admin, "管理者に指定する", "権限を変更しました");
+  expect(sql(`select role from public.user_roles where user_id = '${ID.treasurer}'`)).toBe("admin");
+  await admin.goto("/treasury");
+  await expect(shortage(admin)).toHaveCount(0);
+  await admin.goto(`/treasury/members/${ID.treasurer}`);
+  await expect(admin.getByRole("button", { name: "管理者に指定する" })).toHaveCount(0);
+
+  // 次のテストのために会計担当者に戻す
+  await admin.getByLabel("権限").selectOption("treasurer");
+  await act(admin, "権限を変更する", "権限を変更しました");
+  expect(sql(`select role from public.user_roles where user_id = '${ID.treasurer}'`)).toBe("treasurer");
 });
 
 test("ログアウトすると、戻っても見られない", async () => {
