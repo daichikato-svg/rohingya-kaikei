@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { AdminShortageAlert } from "@/components/admin/admin-shortage-alert";
 import { StatusBadge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { DataTable, Pager } from "@/components/ui/data";
 import { Filter, FilterItem } from "@/components/ui/filter";
 import { Input, Select } from "@/components/ui/input";
 import { Page } from "@/components/ui/layout";
+import { countActiveAdmins } from "@/lib/admins";
 import { requireTreasurer } from "@/lib/auth";
 import { memberStatus, roleLabel } from "@/lib/labels";
 import { pageRange, pageRows, parsePage } from "@/lib/paging";
@@ -17,7 +19,7 @@ import type { Enums } from "@/lib/supabase/database.types";
 export const metadata: Metadata = { title: "会員の管理" };
 
 export default async function MembersPage({ searchParams }: { searchParams: Search }) {
-  await requireTreasurer();
+  const viewer = await requireTreasurer();
   const q = await readSearch(searchParams);
   const page = parsePage(q.page);
   const supabase = await createClient();
@@ -25,9 +27,11 @@ export default async function MembersPage({ searchParams }: { searchParams: Sear
   if (q.name) query = query.ilike("full_name", likeText(q.name));
   if (q.status && q.status in memberStatus) query = query.eq("status", q.status as Enums<"member_status">);
   const filtered = !!(q.name || q.status);
-  const { rows, hasNext } = pageRows(must(await query.order("status").order("full_name").order("id").range(...pageRange(page))));
+  const [result, admins] = await Promise.all([query.order("status").order("full_name").order("id").range(...pageRange(page)), countActiveAdmins()]);
+  const { rows, hasNext } = pageRows(must(result));
   return (
     <Page title="会員">
+      <AdminShortageAlert count={admins} viewerIsAdmin={viewer.isAdmin} />
       <Filter active={filtered} clearHref="/treasury/members">
         <FilterItem label="氏名"><Input name="name" defaultValue={q.name} /></FilterItem>
         <FilterItem label="状態">
