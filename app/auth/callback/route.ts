@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { KEIO_EMAIL } from "@/lib/auth";
+import { logUnexpected } from "@/lib/log";
 import { createClient } from "@/lib/supabase/server";
 
 export async function GET(request: NextRequest) {
@@ -25,5 +26,7 @@ export async function GET(request: NextRequest) {
     await supabase.auth.signOut();
     return to("/login?error=blocked");
   }
+  // 記録に失敗してもログインは続ける（操作履歴の「ログイン」が抜けたことは、サーバーの記録で分かるようにする）
+  if (blocked) logUnexpected("log_login", blocked);
   return to("/");
 }

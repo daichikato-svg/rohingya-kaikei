@@ -82,3 +82,38 @@ export const auditLabel: Record<string, string> = {
   "mfa.remove": "認証アプリの登録の削除",
   "mfa.reset": "認証アプリの登録の解除（管理者）",
 };
+
+/** 操作履歴の対象（テーブル名）を、画面の言葉にする */
+export const auditTable: Record<string, string> = {
+  accounting_transactions: "会計台帳の取引",
+  app_settings: "設定",
+  bank_accounts: "口座情報",
+  categories: "区分",
+  collection_members: "徴収の対象者",
+  collection_requests: "徴収依頼",
+  expense_requests: "経費申請",
+  fiscal_year_rules: "会計年度",
+  notices: "お知らせ",
+  opening_balances: "期首残高",
+  profiles: "会員",
+  storage: "画像・ファイル",
+  user_roles: "会員の権限",
+};
+
+// 対象を開ける画面。口座情報と権限は、会員の ID を対象にしている
+const auditPages: Record<string, string> = {
+  accounting_transactions: "/treasury/ledger/",
+  collection_requests: "/treasury/collections/",
+  expense_requests: "/treasury/expenses/",
+  notices: "/treasury/notices/",
+  profiles: "/treasury/members/",
+  bank_accounts: "/treasury/members/",
+  user_roles: "/treasury/members/",
+};
+const UUID = /^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+/** 操作履歴の対象を開くリンク。開ける画面がないとき・ID の形が違うときは null（削除した申請などは、開くと「見つかりません」になる） */
+export function auditTargetHref(table: string | null, id: string | null): string | null {
+  const base = table && Object.hasOwn(auditPages, table) ? auditPages[table] : undefined;
+  return base && id && UUID.test(id) ? base + id : null;
+}

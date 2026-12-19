@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { defineAction, rpc } from "@/lib/action";
+import { logUnexpected } from "@/lib/log";
 import { createClient } from "@/lib/supabase/server";
 import { id, key, optionalText, pastDate, requiredText, yen } from "@/lib/validation/fields";
 
@@ -13,8 +14,11 @@ export const createEntry = defineAction("treasurer", entry, async (v) => {
   if (v.direction === "income") return { message: "収入を登録しました", redirectTo: "/treasury/ledger" };
   // 支出は続けて領収書を添付できるよう、その取引の詳細画面を開く
   const supabase = await createClient();
-  const { data } = await supabase.from("accounting_transactions").select("id").eq("manual_expense_id", recordId).eq("source", "manual_expense").maybeSingle();
-  return { message: "支出を登録しました。領収書を添付できます", redirectTo: data ? `/treasury/ledger/${data.id}` : "/treasury/ledger" };
+  const { data, error } = await supabase.from("accounting_transactions").select("id").eq("manual_expense_id", recordId).eq("source", "manual_expense").maybeSingle();
+  if (error) logUnexpected("find manual expense", error);
+  // 登録は済んでいるので、詳細を開けなかったときも成功として一覧に戻す（添付は一覧から開いた詳細画面でできる）
+  if (!data) return { message: "支出を登録しました。領収書は一覧から取引を開いて添付できます", redirectTo: "/treasury/ledger" };
+  return { message: "支出を登録しました。領収書を添付できます", redirectTo: `/treasury/ledger/${data.id}` };
 });
 export const reverseTransaction = defineAction("treasurer", z.object({ id, reason }), async (v) => {
   await rpc("reverse_transaction", { p_id: v.id, p_reason: v.reason });

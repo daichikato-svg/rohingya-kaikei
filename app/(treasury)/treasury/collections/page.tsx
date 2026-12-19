@@ -2,18 +2,30 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { DataTable } from "@/components/ui/data";
+import { DataTable, Pager } from "@/components/ui/data";
 import { Page } from "@/components/ui/layout";
 import { requireTreasurer } from "@/lib/auth";
 import { dateText, yenText } from "@/lib/format";
+import { PAGE_SIZE, pageRange, parsePage } from "@/lib/paging";
 import { must } from "@/lib/queries";
+import { readSearch, type Search } from "@/lib/search";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "500円徴収の管理" };
 
-export default async function TreasuryCollectionsPage() {
+export default async function TreasuryCollectionsPage({ searchParams }: { searchParams: Search }) {
   await requireTreasurer();
-  const rows = must(await (await createClient()).rpc("collection_stats"));
+  const page = parsePage((await readSearch(searchParams)).page);
+  // 活動のたびに作るので年々増える。新しい順に1ページずつ読む（同じ日付でもページをまたいで重複しないよう id でも並べる）
+  const all = must(
+    await (await createClient())
+      .rpc("collection_stats")
+      .order("activity_date", { ascending: false })
+      .order("created_at", { ascending: false })
+      .order("id")
+      .range(...pageRange(page)),
+  );
+  const rows = all.slice(0, PAGE_SIZE);
   return (
     <Page title="500円徴収" action={<Button asChild><Link href="/treasury/collections/new">徴収依頼を作成する</Link></Button>}>
       <Card>
@@ -33,6 +45,7 @@ export default async function TreasuryCollectionsPage() {
           ]}
         />
       </Card>
+      <Pager page={page} hasNext={all.length > PAGE_SIZE} href={(p) => `/treasury/collections?page=${p}`} />
     </Page>
   );
 }

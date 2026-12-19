@@ -6,6 +6,7 @@ import { Muted, Page, Row, UserText } from "@/components/ui/layout";
 import { requireMember } from "@/lib/auth";
 import { dateTimeText } from "@/lib/format";
 import { isUuid } from "@/lib/paging";
+import { maybe } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "お知らせ" };
@@ -15,7 +16,7 @@ export default async function NoticePage({ params }: { params: Promise<{ id: str
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const supabase = await createClient();
-  const { data: n } = await supabase.from("notices").select("*").eq("id", id).maybeSingle();
+  const n = maybe(await supabase.from("notices").select("*").eq("id", id).maybeSingle());
   if (!n) notFound();
   const edited = n.updated_at !== n.created_at;
   return (

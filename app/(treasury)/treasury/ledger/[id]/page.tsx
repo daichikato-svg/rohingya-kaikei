@@ -14,6 +14,7 @@ import { dateText, dateTimeText, yenText } from "@/lib/format";
 import { sourceLabel } from "@/lib/labels";
 import { getReversedIds, TXN_COLUMNS, txnTitle } from "@/lib/ledger";
 import { isUuid } from "@/lib/paging";
+import { maybe } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import { correctTransaction, reverseTransaction } from "../actions";
 
@@ -24,7 +25,7 @@ export default async function TransactionPage({ params }: { params: Promise<{ id
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const supabase = await createClient();
-  const { data: t } = await supabase.from("accounting_transactions").select(TXN_COLUMNS).eq("id", id).maybeSingle();
+  const t = maybe(await supabase.from("accounting_transactions").select(TXN_COLUMNS).eq("id", id).maybeSingle());
   if (!t) notFound();
   const reversed = (await getReversedIds(supabase, [id])).has(id);
   const changeable = t.source !== "reversal" && !reversed;
