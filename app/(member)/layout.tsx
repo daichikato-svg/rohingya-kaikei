@@ -18,7 +18,7 @@ export default async function MemberLayout({ children }: { children: ReactNode }
         <>
           <Brand href="/" />
           <Row>
-            {viewer.isTreasurer && <Button asChild variant="secondary" size="sm"><Link href="/treasury">会計管理</Link></Button>}
+            {viewer.isTreasurer && <Button asChild variant="secondary" size="sm"><Link href="/treasury" prefetch={false}>会計管理</Link></Button>}
             <NotificationBell unread={unread} />
           </Row>
         </>

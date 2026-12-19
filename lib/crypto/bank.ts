@@ -1,5 +1,6 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createAdminClient } from "@/lib/supabase/admin";
 
 export type BankAccount = {
   bankName: string;
@@ -40,4 +41,16 @@ export function decryptBankAccount(userId: string, ciphertext: string, version: 
   decipher.setAAD(aad(userId, version));
   decipher.setAuthTag(raw.subarray(12, 28));
   return JSON.parse(Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString("utf8"));
+}
+
+/**
+ * 本人が口座情報を変更するときの初期値。口座番号は画面に出さないので返さない（末尾4桁だけ返す）。
+ * 本人の分だけを読む。userId は必ずサーバーで確かめたログイン中の会員（getViewer）を渡すこと
+ */
+export async function getMyBankAccountForEdit(userId: string): Promise<(Omit<BankAccount, "accountNumber"> & { last4: string }) | null> {
+  const { data, error } = await createAdminClient().from("bank_accounts").select("ciphertext, key_version, account_last4").eq("user_id", userId).maybeSingle();
+  if (error) throw new Error(`query failed: ${error.code}`);
+  if (!data) return null;
+  const a = decryptBankAccount(userId, data.ciphertext, data.key_version);
+  return { bankName: a.bankName, branchName: a.branchName, accountType: a.accountType, accountHolder: a.accountHolder, last4: data.account_last4 };
 }

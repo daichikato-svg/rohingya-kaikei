@@ -27,7 +27,7 @@
 
 ## フェーズ2：DB の土台と権限
 
-- [ ] `docs/db-design.md` をユーザーとレビューして確定（「要レビュー」の節を参照）
+- [x] `docs/db-design.md` をユーザーとレビューして確定（2026-12-19。「実装時に初版から変えた点」の節）
 - [x] 列挙型、`profiles`、`user_roles`、`app_settings`、`categories`（初期データ込み）、`audit_logs`
 - [x] `is_active_member()`・`is_treasurer()`・`is_admin()`・`has_aal2()`、`write_audit_log()`
 - [x] `handle_new_user()` トリガー（profiles と member 権限を作成）

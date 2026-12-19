@@ -41,9 +41,10 @@ describe("金額の上限と下限", () => {
 
 describe("口座", () => {
   const ok = { bankName: "架空銀行", branchName: "三田支店", accountType: "普通", accountNumber: "1234567", accountHolder: "カクウ" };
-  it("4〜8桁の番号を受け付ける（ゆうちょの8桁を含む）", () => {
-    for (const n of ["1234", "0001234", "12345678"]) expect(bankSchema.parse({ ...ok, accountNumber: n }).accountNumber).toBe(n);
-    for (const n of ["123", "123456789", "", "12a4567"]) expect(bankSchema.safeParse({ ...ok, accountNumber: n }).success, n).toBe(false);
+  it("7桁と8桁（ゆうちょ）の番号だけを受け付ける", () => {
+    for (const n of ["0001234", "1234567", "12345678"]) expect(bankSchema.parse({ ...ok, accountNumber: n }).accountNumber).toBe(n);
+    // 4〜6桁は、平文で残す末尾4桁が口座番号のほとんど（または全部）になるので受け付けない
+    for (const n of ["1234", "123456", "123456789", "", "12a4567"]) expect(bankSchema.safeParse({ ...ok, accountNumber: n }).success, n).toBe(false);
   });
   it("決まった預金種別だけ", () => expect(message(bankSchema.safeParse({ ...ok, accountType: "定期" }))).toBe("預金種別を選んでください"));
 });
