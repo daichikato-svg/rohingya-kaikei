@@ -79,3 +79,24 @@ it("権限がなければ、回数を数えずに断る", async () => {
   expect(await requestUpload({ kind: "receipt", targetId, type: "image/jpeg", size: 1000 })).toEqual({ ok: false, error: "この申請には添付できません" });
   expect(mocks.rpc).not.toHaveBeenCalledWith("note_upload_request", expect.anything());
 });
+
+it("PDF は2MBを超えたら、URLを発行せずに断る", async () => {
+  mocks.getViewer.mockResolvedValue(member);
+  mocks.rpc.mockResolvedValue({ data: null, error: null });
+  const r = await requestUpload({ kind: "receipt", targetId, type: "application/pdf", size: 2 * 1024 * 1024 + 1 });
+  expect(r).toEqual({ ok: false, error: "PDF は1つ2MBまでです。大きいときは、写真で撮って添付してください" });
+  expect(mocks.signedUpload).not.toHaveBeenCalled();
+  expect(await requestUpload({ kind: "receipt", targetId, type: "image/webp", size: 2 * 1024 * 1024 + 1 })).toMatchObject({ ok: true });
+});
+
+it("保存された PDF が2MBを超えていたら、登録せずに消す", async () => {
+  mocks.isMfaFresh.mockResolvedValue(true);
+  const pdfPath = `${targetId}/22222222-2222-4222-8222-222222222222.pdf`;
+  const big = new Uint8Array(2 * 1024 * 1024 + 1);
+  big.set([0x25, 0x50, 0x44, 0x46, 0x2d]);
+  mocks.download.mockResolvedValue({ data: new Blob([big]), error: null });
+  const r = await completeUpload({ kind: "manual", targetId, path: pdfPath, name: "a.pdf" });
+  expect(r).toEqual({ ok: false, error: "PDF は1つ2MBまでです。大きいときは、写真で撮って添付してください" });
+  expect(mocks.rpc).not.toHaveBeenCalledWith("register_manual_receipt", expect.anything());
+  expect(mocks.remove).toHaveBeenCalledWith([pdfPath]);
+});

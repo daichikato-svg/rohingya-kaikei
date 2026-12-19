@@ -85,7 +85,8 @@ test("iPhone の HEIC 写真は JPEG に変換して保存する", async () => {
   await member.waitForURL(DETAIL, { timeout: 30_000 });
   const image = member.locator('img[src^="/files/receipt/"]');
   await expect.poll(() => image.evaluate((i: HTMLImageElement) => [i.naturalWidth, i.naturalHeight].join("x"))).toBe("1200x800");
-  expect(sql("select mime_type from public.expense_receipts")).toBe("image/jpeg");
+  // WebP を書き出せるブラウザは WebP、書き出せないブラウザ（Safari）は JPEG にする
+  expect(sql("select mime_type from public.expense_receipts")).toMatch(/^image\/(webp|jpeg)$/);
 });
 
 test("下書き → 続きを入力 → 提出 → 修正 → 取り下げ", async () => {

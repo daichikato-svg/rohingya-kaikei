@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ requestUpload: vi.fn(), completeUpload: vi.fn(), isHeic: vi.fn(), heicTo: vi.fn(), bitmap: vi.fn(), draw: vi.fn(), sizes: [] as number[], qualities: [] as number[], fetch: vi.fn() }));
+const mocks = vi.hoisted(() => ({ requestUpload: vi.fn(), completeUpload: vi.fn(), isHeic: vi.fn(), heicTo: vi.fn(), bitmap: vi.fn(), draw: vi.fn(), sizes: [] as number[], qualities: [] as number[], fetch: vi.fn(), webp: true, pixels: new Uint8ClampedArray(0), put: vi.fn() }));
 vi.mock("@/app/files/actions", () => ({ requestUpload: mocks.requestUpload, completeUpload: mocks.completeUpload }));
 vi.mock("heic-to/csp", () => ({ isHeic: mocks.isHeic, heicTo: mocks.heicTo }));
 const { uploadFile } = await import("@/lib/upload-client");
@@ -13,6 +13,8 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.sizes = [1000];
   mocks.qualities = [];
+  mocks.webp = true;
+  mocks.pixels = new Uint8ClampedArray([255, 0, 0, 255, 0, 0, 255, 255]);
   mocks.requestUpload.mockResolvedValue({ ok: true, url: "http://storage/put", path: "p" });
   mocks.completeUpload.mockResolvedValue({ ok: true });
   mocks.bitmap.mockResolvedValue(bitmap(4000, 3000));
@@ -22,8 +24,10 @@ beforeEach(() => {
   vi.stubGlobal("document", {
     createElement: () => (canvas = {
       width: 0, height: 0,
-      getContext: () => ({ fillRect: vi.fn(), drawImage: mocks.draw }),
+      getContext: () => ({ fillRect: vi.fn(), drawImage: mocks.draw, getImageData: () => ({ data: mocks.pixels }), putImageData: mocks.put }),
       toBlob: (cb: (b: Blob) => void, type: string, q: number) => {
+        // WebP を書き出せないブラウザ（Safari など）は PNG を返す
+        if (type === "image/webp" && !mocks.webp) return cb(new Blob([new Uint8Array(1)], { type: "image/png" }));
         mocks.qualities.push(q);
         cb(new Blob([new Uint8Array(mocks.sizes.length > 1 ? mocks.sizes.shift()! : mocks.sizes[0])], { type }));
       },
@@ -31,10 +35,13 @@ beforeEach(() => {
   });
 });
 
-it("長辺1600pxに縮め、JPEG にして送る", async () => {
+it("長辺1280pxに縮めて白黒にし、WebP にして送る", async () => {
   await uploadFile("receipt", "r1", image());
-  expect([canvas.width, canvas.height]).toEqual([1600, 1200]);
-  expect(mocks.requestUpload).toHaveBeenCalledWith({ kind: "receipt", targetId: "r1", type: "image/jpeg", size: 1000 });
+  expect([canvas.width, canvas.height]).toEqual([1280, 960]);
+  // 赤 (255,0,0) と青 (0,0,255) は、明るさだけの灰色になる
+  expect([...mocks.pixels]).toEqual([76, 76, 76, 255, 29, 29, 29, 255]);
+  expect(mocks.put).toHaveBeenCalled();
+  expect(mocks.requestUpload).toHaveBeenCalledWith({ kind: "receipt", targetId: "r1", type: "image/webp", size: 1000 });
   expect(mocks.completeUpload).toHaveBeenCalledWith({ kind: "receipt", targetId: "r1", path: "p", name: "写真.png" });
 });
 it("小さい画像は拡大しない", async () => {
@@ -42,16 +49,21 @@ it("小さい画像は拡大しない", async () => {
   await uploadFile("receipt", "r1", image());
   expect([canvas.width, canvas.height]).toEqual([300, 200]);
 });
-it("500KBに収まるまで画質を下げる", async () => {
-  mocks.sizes = [900_000, 600_000, 400_000];
+it("WebP を書き出せないブラウザでは JPEG にする", async () => {
+  mocks.webp = false;
   await uploadFile("receipt", "r1", image());
-  expect(mocks.qualities).toEqual([0.82, 0.7, 0.55]);
+  expect(mocks.requestUpload).toHaveBeenCalledWith(expect.objectContaining({ type: "image/jpeg" }));
 });
-it("PDF はそのまま送り、5MBを超えたら送らない", async () => {
+it("200KBに収まるまで画質を下げる", async () => {
+  mocks.sizes = [400_000, 300_000, 250_000, 150_000];
+  await uploadFile("receipt", "r1", image());
+  expect(mocks.qualities).toEqual([0.8, 0.7, 0.6, 0.5]);
+});
+it("PDF はそのまま送り、2MBを超えたら送らない", async () => {
   await uploadFile("manual", "m1", new File([new Uint8Array(10)], "a.pdf", { type: "application/pdf" }));
   expect(mocks.bitmap).not.toHaveBeenCalled();
   mocks.requestUpload.mockClear();
-  await expect(uploadFile("manual", "m1", new File([new Uint8Array(5 * 1024 * 1024 + 1)], "a.pdf", { type: "application/pdf" }))).rejects.toThrow("5MBまで");
+  await expect(uploadFile("manual", "m1", new File([new Uint8Array(2 * 1024 * 1024 + 1)], "a.pdf", { type: "application/pdf" }))).rejects.toThrow("PDF は1つ2MBまで");
   expect(mocks.requestUpload).not.toHaveBeenCalled();
 });
 it("端末で開けない HEIC は変換する。ほかの壊れた画像は断る", async () => {

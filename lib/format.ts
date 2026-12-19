@@ -24,4 +24,6 @@ export function addMonths(ym: string, n: number) {
   const i = Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7)) - 1 + n;
   return `${String(Math.floor(i / 12)).padStart(4, "0")}-${String((i % 12) + 1).padStart(2, "0")}`;
 }
+/** 月（YYYY-MM）の範囲。初日（含む）と翌月の初日（含まない）を返す */
+export const monthRange = (ym: string): [string, string] => [`${ym}-01`, `${addMonths(ym, 1)}-01`];
 export const isMonth = (v: unknown): v is string => typeof v === "string" && /^20\d{2}-(0[1-9]|1[0-2])$/.test(v);

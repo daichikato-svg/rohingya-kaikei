@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { toUserError, UserError } from "@/lib/action";
 import { getViewer, isMfaFresh, type Viewer } from "@/lib/auth";
-import { FILE_TYPES, MAX_FILE_BYTES, safeFileName, sniffType, type FileType } from "@/lib/files";
+import { FILE_TYPES, MAX_FILE_BYTES, MAX_PDF_BYTES, PDF_TOO_LARGE, safeFileName, sniffType, type FileType } from "@/lib/files";
 import { logUnexpected } from "@/lib/log";
 import { createAdminClient } from "@/lib/supabase/admin";
 
@@ -40,7 +40,7 @@ const requestSchema = z.object({
   targetId: z.uuid(),
   type: z.enum(Object.keys(FILE_TYPES) as [FileType, ...FileType[]], "画像（JPEG・PNG・WebP）か PDF を選んでください"),
   size: z.number().int().min(1).max(MAX_FILE_BYTES, "ファイルは1つ5MBまでです"),
-});
+}).refine((v) => v.type !== "application/pdf" || v.size <= MAX_PDF_BYTES, PDF_TOO_LARGE);
 
 /** 本人の申請・徴収であることを確認してから、1回だけ使えるアップロード用URLを発行する */
 export async function requestUpload(input: z.input<typeof requestSchema>): Promise<{ ok: true; url: string; path: string } | Fail> {
@@ -104,6 +104,7 @@ export async function completeUpload(input: z.input<typeof completeSchema>): Pro
       const type = sniffType(bytes);
       if (!type || !path.endsWith(`.${FILE_TYPES[type]}`)) throw new UserError("画像（JPEG・PNG・WebP）か PDF を選んでください");
       if (bytes.length > MAX_FILE_BYTES) throw new UserError("ファイルは1つ5MBまでです");
+      if (type === "application/pdf" && bytes.length > MAX_PDF_BYTES) throw new UserError(PDF_TOO_LARGE);
       if (k === "receipt") {
         const fileName = safeFileName(name, type);
         const r = await db.rpc("register_receipt", { p_actor: viewer.id, p_request: targetId, p_path: path, p_mime: type, p_size: bytes.length, p_name: fileName });
