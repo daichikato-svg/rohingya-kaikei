@@ -28,7 +28,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Sear
   const all = must(await query.order("status").order("full_name").order("id").range(...pageRange(page)));
   return (
     <Page title="会員">
-      <Filter active={filtered}>
+      <Filter active={filtered} clearHref="/treasury/members">
         <FilterItem label="氏名"><Input name="name" defaultValue={q.name} /></FilterItem>
         <FilterItem label="状態">
           <Select name="status" defaultValue={q.status ?? ""}>
