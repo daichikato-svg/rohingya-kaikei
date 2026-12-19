@@ -56,6 +56,8 @@ client_secret*.json
 credentials*.json
 *.dump
 *.enc
+*.age
+*backup-key*.txt
 *.sql.gz
 /backups/
 
