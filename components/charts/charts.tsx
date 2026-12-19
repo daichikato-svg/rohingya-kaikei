@@ -55,32 +55,56 @@ export function CategoryPie({ data, label }: { data: Category[]; label: string }
   );
 }
 
-export function IncomeExpenseBars({ data }: { data: { label: string; income: number; expense: number }[] }) {
+/** スクリーンリーダー向けに、グラフと同じ数字を表にする（画面には出さない） */
+function DataTableForReader<T extends { label: string }>({ caption, rows, columns }: { caption: string; rows: T[]; columns: [string, (row: T) => number][] }) {
   return (
-    <ResponsiveContainer width="100%" height={240} className={styles.chart}>
-      <BarChart data={data} barGap={2} margin={{ left: 0, right: 4, top: 8 }}>
-        <CartesianGrid vertical={false} stroke="var(--border)" />
-        <XAxis dataKey="label" {...axis} minTickGap={4} />
-        <YAxis {...axis} width={48} tickFormatter={axisYen} />
-        <Tooltip {...tooltip} cursor={{ fill: "var(--muted)" }} />
-        <Legend {...legend} />
-        <Bar dataKey="income" name="収入" fill={INCOME} radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false} />
-        <Bar dataKey="expense" name="支出" fill={EXPENSE} radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false} />
-      </BarChart>
-    </ResponsiveContainer>
+    <table className={styles.srOnly}>
+      <caption>{caption}</caption>
+      <thead>
+        <tr><th scope="col">期間</th>{columns.map(([name]) => <th key={name} scope="col">{name}</th>)}</tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.label}><th scope="row">{r.label}</th>{columns.map(([name, value]) => <td key={name}>{yenText(value(r))}</td>)}</tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
-export function BalanceLine({ data }: { data: { label: string; balance: number }[] }) {
+export function IncomeExpenseBars({ data, label }: { data: { label: string; income: number; expense: number }[]; label: string }) {
+  if (data.every((d) => d.income === 0 && d.expense === 0)) return <p className={styles.empty}>この期間の収入・支出はありません</p>;
   return (
-    <ResponsiveContainer width="100%" height={220} className={styles.chart}>
-      <LineChart data={data} margin={{ left: 0, right: 12, top: 8 }}>
-        <CartesianGrid vertical={false} stroke="var(--border)" />
-        <XAxis dataKey="label" {...axis} minTickGap={4} />
-        <YAxis {...axis} width={48} tickFormatter={axisYen} />
-        <Tooltip {...tooltip} cursor={{ stroke: "var(--ring)" }} />
-        <Line type="linear" dataKey="balance" name="月末の残高" stroke={INCOME} strokeWidth={2} dot={{ r: 4, fill: INCOME, stroke: "var(--card)", strokeWidth: 2 }} isAnimationActive={false} />
-      </LineChart>
-    </ResponsiveContainer>
+    <>
+      <DataTableForReader caption={label} rows={data} columns={[["収入", (d) => d.income], ["支出", (d) => d.expense]]} />
+      <ResponsiveContainer width="100%" height={240} className={styles.chart}>
+        <BarChart data={data} barGap={2} margin={{ left: 0, right: 4, top: 8 }}>
+          <CartesianGrid vertical={false} stroke="var(--border)" />
+          <XAxis dataKey="label" {...axis} minTickGap={4} />
+          <YAxis {...axis} width={48} tickFormatter={axisYen} />
+          <Tooltip {...tooltip} cursor={{ fill: "var(--muted)" }} />
+          <Legend {...legend} />
+          <Bar dataKey="income" name="収入" fill={INCOME} radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false} />
+          <Bar dataKey="expense" name="支出" fill={EXPENSE} radius={[4, 4, 0, 0]} maxBarSize={22} isAnimationActive={false} />
+        </BarChart>
+      </ResponsiveContainer>
+    </>
+  );
+}
+
+export function BalanceLine({ data, label }: { data: { label: string; balance: number }[]; label: string }) {
+  return (
+    <>
+      <DataTableForReader caption={label} rows={data} columns={[["月末の残高", (d) => d.balance]]} />
+      <ResponsiveContainer width="100%" height={220} className={styles.chart}>
+        <LineChart data={data} margin={{ left: 0, right: 12, top: 8 }}>
+          <CartesianGrid vertical={false} stroke="var(--border)" />
+          <XAxis dataKey="label" {...axis} minTickGap={4} />
+          <YAxis {...axis} width={48} tickFormatter={axisYen} />
+          <Tooltip {...tooltip} cursor={{ stroke: "var(--ring)" }} />
+          <Line type="linear" dataKey="balance" name="月末の残高" stroke={INCOME} strokeWidth={2} dot={{ r: 4, fill: INCOME, stroke: "var(--card)", strokeWidth: 2 }} isAnimationActive={false} />
+        </LineChart>
+      </ResponsiveContainer>
+    </>
   );
 }
