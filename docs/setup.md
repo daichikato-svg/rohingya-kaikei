@@ -171,6 +171,7 @@ select private.bootstrap_admin('<その人の @keio.jp アドレス>');
    - **Production**：prod の値
    - **Preview**：dev の値（全ブランチ共通。必要なら develop 専用の値も設定できる）
 4. develop ブランチの URL を dev として使い、Supabase（dev）と Google（dev）の許可 URL に登録する。
+5. 関数のリージョンは、リポジトリの `vercel.json` で東京（`hnd1`）にしてある。最初のデプロイのあと、Settings → Functions の Function Regions が Tokyo になっていることを確かめる。既定の米国（`iad1`）のままだと、個人情報が米国を経由し、東京の Supabase との往復も遅くなる（`docs/infrastructure.md`）。
 
 ## 9. GitHub Actions のシークレット（フェーズ13）
 
