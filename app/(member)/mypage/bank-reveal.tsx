@@ -17,13 +17,17 @@ export function BankReveal() {
       disabled={pending}
       onClick={() =>
         start(async () => {
-          const r = await revealMyBankAccount();
-          if (r.ok) setAccount(r.account);
-          else toast.error(r.error);
+          try {
+            const r = await revealMyBankAccount();
+            if (r.ok) setAccount(r.account);
+            else toast.error(r.error);
+          } catch {
+            toast.error("通信に失敗しました。電波の良い場所でもう一度お試しください");
+          }
         })
       }
     >
-      登録内容をすべて表示する
+      {pending ? "表示中…" : "登録内容をすべて表示する"}
     </Button>
   );
 }

@@ -19,10 +19,14 @@ export function BankCard({ userId, last4 }: { userId: string; last4: string | nu
   const [pending, start] = useTransition();
   const reveal = () =>
     start(async () => {
-      const r = await revealBankAccount(userId);
-      if (r.ok) setAccount(r.account);
-      else if (r.needMfa) setMfa(true);
-      else toast.error(r.error);
+      try {
+        const r = await revealBankAccount(userId);
+        if (r.ok) setAccount(r.account);
+        else if (r.needMfa) setMfa(true);
+        else toast.error(r.error);
+      } catch {
+        toast.error("通信に失敗しました。電波の良い場所でもう一度お試しください");
+      }
     });
   return (
     <Card title="振込先口座" action={last4 ? <Badge tone="success">登録済み</Badge> : <Badge tone="danger">未登録</Badge>}>
@@ -33,7 +37,7 @@ export function BankCard({ userId, last4 }: { userId: string; last4: string | nu
       ) : (
         <>
           <Details items={[["口座番号", `••••${last4}`]]} />
-          <Button variant="outline" disabled={pending} onClick={reveal}>すべて表示する</Button>
+          <Button variant="outline" disabled={pending} onClick={reveal}>{pending ? "表示中…" : "すべて表示する"}</Button>
           <Muted>表示すると操作履歴に残ります。</Muted>
         </>
       )}
