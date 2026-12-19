@@ -6,13 +6,15 @@ import { getViewer, logMfaChange, noteMfaAttempt } from "@/lib/auth";
 import { issueStamp, MFA_COOKIE, mfaCookieOptions, stampSubject } from "@/lib/mfa-stamp";
 import { createClient } from "@/lib/supabase/server";
 import { treasuryReturnPath } from "@/lib/treasury-path";
+import { totpCode } from "@/lib/validation/fields";
 
 /** 認証コードを確認し、セッションを aal2 にする。factorId は登録の途中（未確認）のときだけ受け取る */
 export async function verifyTotp(form: FormData): Promise<ActionResult> {
   const viewer = await getViewer();
   if (!viewer || viewer === "blocked") return { ok: false, error: "ログインし直してください" };
-  const code = String(form.get("code") ?? "").replace(/\s/g, "");
-  if (!/^\d{6}$/.test(code)) return { ok: false, error: "6桁の数字を入力してください" };
+  const parsed = totpCode.safeParse(form.get("code"));
+  if (!parsed.success) return { ok: false, error: "6桁の数字を入力してください" };
+  const code = parsed.data;
 
   const supabase = await createClient();
   const { data: user } = await supabase.auth.getUser();

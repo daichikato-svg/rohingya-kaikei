@@ -4,6 +4,7 @@ import { after } from "next/server";
 import type { z } from "zod";
 import type { ActionResult } from "@/lib/action-types";
 import { getViewer, isMfaFresh, type Viewer } from "@/lib/auth";
+import { logUnexpected } from "@/lib/log";
 import { flushOutbox } from "@/lib/mail/outbox";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/database.types";
@@ -69,7 +70,7 @@ export function defineAction<S extends z.ZodType>(level: Level, schema: S, run: 
       return { ok: true, ...done };
     } catch (e) {
       if (e instanceof UserError) return { ok: false, error: e.message };
-      console.error("action failed:", e instanceof Error ? e.name : "unknown");
+      logUnexpected("action", e);
       return { ok: false, error: "処理に失敗しました。時間をおいてお試しください" };
     }
   };
