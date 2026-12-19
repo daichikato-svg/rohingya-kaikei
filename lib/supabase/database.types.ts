@@ -577,6 +577,9 @@ isOneToOne: true
 "approve_login_email_change":
 { Args: { "p_email": string,"p_user": string }; Returns: undefined
                            },
+"assert_can_reset_mfa":
+{ Args: { "p_user": string }; Returns: undefined
+                           },
 "can_add_receipt":
 { Args: { "p_actor": string,"p_request": string }; Returns: undefined
                            },
@@ -694,6 +697,11 @@ isOneToOne: true
               "base_date": string,"bucket": string,"kind": string,"label": string,"path": string
             }[]
                            },
+"list_failed_emails":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "attempts": number,"created_at": string,"id": string,"last_error": string,"member_name": string,"title": string
+            }[]
+                           },
 "list_unregistered_files":
 { Args: Record<PropertyKey, never>; Returns: {
               "bucket": string,"path": string,"uploaded_at": string
@@ -701,6 +709,9 @@ isOneToOne: true
                            },
 "log_login":
 { Args: Record<PropertyKey, never>; Returns: undefined
+                           },
+"log_mfa_change":
+{ Args: { "p_actor": string,"p_kind": string,"p_user": string }; Returns: undefined
                            },
 "log_unregistered_files_purged":
 { Args: { "p_count": number }; Returns: undefined
@@ -716,6 +727,9 @@ isOneToOne: true
                            },
 "note_upload_request":
 { Args: { "p_actor": string }; Returns: undefined
+                           },
+"purge_old_emails":
+{ Args: Record<PropertyKey, never>; Returns: number
                            },
 "record_expense_payment":
 { Args: { "p_amount": number,"p_id": string,"p_key": string,"p_paid_on": string }; Returns: undefined

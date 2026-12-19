@@ -6,7 +6,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { defineAction, rpc, toUserError, UserError } from "@/lib/action";
 import type { ActionResult } from "@/lib/action-types";
-import { getViewer, noteMfaAttempt } from "@/lib/auth";
+import { getViewer, logMfaChange, noteMfaAttempt } from "@/lib/auth";
 import { decryptBankAccount, encryptBankAccount, type BankAccount } from "@/lib/crypto/bank";
 import { appBaseUrl } from "@/lib/env";
 import { sendMail } from "@/lib/mail/send";
@@ -112,6 +112,7 @@ export async function removeTotp(form: FormData): Promise<ActionResult> {
   if (verified.error) return { ok: false, error: "コードが違うか、期限が切れています" };
   const { error } = await supabase.auth.mfa.unenroll({ factorId: factor.id });
   if (error) return { ok: false, error: "登録を外せませんでした" };
+  await logMfaChange(viewer.id, viewer.id, "remove");
   (await cookies()).delete(MFA_COOKIE);
   return { ok: true, message: "認証アプリの登録を外しました", redirectTo: "/mypage/mfa" };
 }

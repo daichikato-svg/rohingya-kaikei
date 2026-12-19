@@ -41,6 +41,12 @@ export default async function SettingsPage() {
           <TextField name="note" label="備考" maxLength={500} />
         </ActionForm>
       </Card>
+      <Card title="メール">
+        <Muted>5回送っても届かなかったメールを確かめ、会員の通知先を直します。</Muted>
+        <Row>
+          <Button asChild variant="outline"><Link href="/treasury/settings/mail">送れなかったメールを見る</Link></Button>
+        </Row>
+      </Card>
       {viewer.isAdmin ? <AdminSettings /> : <Muted>区分・会計年度・自己承認・操作履歴は、管理者だけが見られます。</Muted>}
     </Page>
   );

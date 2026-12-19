@@ -1,0 +1,5 @@
+@reference "../../../../globals.css";
+
+.error {
+  @apply text-xs break-all text-muted-foreground;
+}

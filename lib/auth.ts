@@ -1,8 +1,11 @@
 import "server-only";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
+import { after } from "next/server";
 import { cache } from "react";
+import { flushOutbox } from "@/lib/mail/outbox";
 import { isStampFresh, MFA_COOKIE, stampSubject } from "@/lib/mfa-stamp";
+import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { TREASURY_PATH_HEADER, treasuryReturnPath } from "@/lib/treasury-path";
 import type { Enums } from "@/lib/supabase/database.types";
@@ -92,4 +95,14 @@ export async function noteMfaAttempt(supabase: Awaited<ReturnType<typeof createC
   if (error.code === "P0001") return error.message;
   console.error(`rpc note_mfa_attempt failed: ${error.code}`);
   return "認証コードを確認できませんでした。もう一度お試しください";
+}
+
+/**
+ * 認証アプリの登録・削除・管理者による解除を、Supabase Auth で済ませたあとに操作履歴へ残す（削除と解除は本人にメールも送る）。
+ * 会員が偽の記録を書けないよう、DB の関数はサーバー（service_role）だけが呼べる。記録に失敗しても、済んだ操作は取り消さない
+ */
+export async function logMfaChange(actor: string, user: string, kind: "enroll" | "remove" | "reset") {
+  const { error } = await createAdminClient().rpc("log_mfa_change", { p_actor: actor, p_user: user, p_kind: kind });
+  if (error) console.error(`rpc log_mfa_change failed: ${error.code}`);
+  else after(flushOutbox);
 }
