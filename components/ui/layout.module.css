@@ -25,9 +25,6 @@
 .stack {
   @apply flex min-w-0 flex-col gap-4;
 }
-.tight {
-  @apply gap-2;
-}
 .row {
   @apply flex flex-wrap items-center gap-2;
 }

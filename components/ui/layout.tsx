@@ -24,7 +24,6 @@ export function Page({ title, back, action, children, narrow }: { title: string;
   );
 }
 
-export const Stack = ({ children, tight }: { children: ReactNode; tight?: boolean }) => <div className={cn(styles.stack, tight && styles.tight)}>{children}</div>;
 export const Row = ({ children, between }: { children: ReactNode; between?: boolean }) => <div className={cn(styles.row, between && styles.between)}>{children}</div>;
 export const Grid = ({ children, cols = 2 }: { children: ReactNode; cols?: 2 | 3 | 4 }) => <div className={cn(styles.grid, styles[`cols${cols}`])}>{children}</div>;
 /** スマホでは縦に並び、PCでは本文と操作欄の2列になる */
