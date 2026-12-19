@@ -21,7 +21,7 @@ const menus: Record<"member" | "treasury", Item[]> = {
     { href: "/treasury/expenses", label: "経費申請", icon: Receipt },
     { href: "/treasury/collections", label: "500円徴収", icon: Wallet },
     { href: "/treasury/members", label: "会員", icon: Users },
-    { href: "/treasury/reports", label: "月次報告", icon: ChartColumn },
+    { href: "/treasury/reports", label: "会計報告", icon: ChartColumn },
     { href: "/treasury/ledger", label: "収支", icon: BookOpen },
     { href: "/treasury/settings", label: "設定", icon: Settings },
   ],

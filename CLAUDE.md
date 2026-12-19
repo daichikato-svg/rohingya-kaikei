@@ -78,7 +78,7 @@ Next.js固有の規約は `AGENTS.md`（create-next-app が生成したもの）
 app/
   (auth)/login/            ログイン画面
   (member)/                一般会員画面（ホーム・お知らせ・経費申請・500円徴収・マイページ）
-  (treasury)/treasury/     会計管理画面（概要・お知らせ・経費申請・500円徴収・会員・月次報告・収支・設定）
+  (treasury)/treasury/     会計管理画面（概要・お知らせ・経費申請・500円徴収・会員・会計報告・収支・設定）
   auth/callback/           OAuthコールバック（Route Handler）
 components/ui/             shadcn/ui
 components/                画面共通コンポーネント
