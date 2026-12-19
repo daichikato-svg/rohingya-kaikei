@@ -14,7 +14,7 @@ import { getExpenseDetail } from "@/lib/expenses";
 import { todayJst, yenText } from "@/lib/format";
 import { expenseStatus } from "@/lib/labels";
 import { isUuid } from "@/lib/paging";
-import { getSettings, must } from "@/lib/queries";
+import { getSettings, maybe, must } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import { approveExpense, changeApprovedAmount, deleteExpense, recordPayment, returnExpense, reviewExpense } from "../actions";
 
@@ -26,11 +26,13 @@ export default async function TreasuryExpensePage({ params }: { params: Promise<
   const e = isUuid(id) ? await getExpenseDetail(id) : null;
   if (!e || !e.submitted_at) notFound();
   const supabase = await createClient();
-  const [people, bank, settings] = await Promise.all([
+  const [people, bankResult, settings] = await Promise.all([
     supabase.from("profiles").select("id, full_name").in("id", [...new Set([e.applicant_id, ...e.events.map((v) => v.actor_id)])]),
     supabase.from("bank_accounts").select("account_last4").eq("user_id", e.applicant_id).maybeSingle(),
     getSettings(),
   ]);
+  // 読み込みに失敗したときに「口座未登録」と表示しないよう、失敗は例外にする
+  const bank = maybe(bankResult);
   const names = new Map(must(people).map((p) => [p.id, p.full_name]));
   const name = names.get(e.applicant_id) ?? "不明";
   const open = e.status === "submitted" || e.status === "reviewing";
@@ -41,7 +43,7 @@ export default async function TreasuryExpensePage({ params }: { params: Promise<
   const isSelf = e.applicant_id === viewer.id;
   const remaining = (e.approved_amount ?? 0) - e.paid;
   const hidden = { id };
-  const bankCard = <BankCard key="bank" userId={e.applicant_id} last4={bank.data?.account_last4 ?? null} />;
+  const bankCard = <BankCard key="bank" userId={e.applicant_id} last4={bank?.account_last4 ?? null} />;
 
   return (
     <Page
@@ -72,7 +74,7 @@ export default async function TreasuryExpensePage({ params }: { params: Promise<
                   action={approveExpense}
                   hidden={{ ...hidden, revision: String(e.revisions[0]?.revision_no ?? 0) }}
                   submitLabel="承認する"
-                  disabled={!bank.data || (isSelf && !settings.allow_self_approval)}
+                  disabled={!bank || (isSelf && !settings.allow_self_approval)}
                   confirm={{ title: "この申請を承認しますか？", description: "承認しても支出にはなりません。振り込んだ後に、振込を記録してください。" }}
                 >
                   <YenField name="amount" label="承認額" required defaultValue={e.requested_amount ?? ""} />

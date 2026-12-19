@@ -10,7 +10,9 @@ import { Muted, Page, Split } from "@/components/ui/layout";
 import { requireTreasurer } from "@/lib/auth";
 import { dateTimeText } from "@/lib/format";
 import { memberStatus, roleLabel } from "@/lib/labels";
+import { logUnexpected } from "@/lib/log";
 import { isUuid } from "@/lib/paging";
+import { maybe } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { changeLoginEmail, resetMemberMfa, setMemberRole, setMemberStatus, setNotifyEmail } from "../actions";
@@ -21,16 +23,15 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
   const viewer = await requireTreasurer();
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const { data: p } = await (await createClient()).from("profiles").select("*, user_roles!user_roles_user_id_fkey(role), bank_accounts(account_last4)").eq("id", id).maybeSingle();
+  const p = maybe(await (await createClient()).from("profiles").select("*, user_roles!user_roles_user_id_fkey(role), bank_accounts(account_last4)").eq("id", id).maybeSingle());
   if (!p) notFound();
   const role = p.user_roles?.role ?? "member";
   const canChangeStatus = p.status !== "withdrawn" && (role === "member" || viewer.isAdmin);
   // 会計担当者が直せるのは一般会員の通知先だけ（DB でも確かめる）
   const canChangeNotify = p.status !== "withdrawn" && (role === "member" || viewer.isAdmin);
   // 管理者は、ほかの会員の認証アプリの登録を解除できる（スマホをなくしたとき）
-  const totpCount = viewer.isAdmin && id !== viewer.id && p.status !== "withdrawn"
-    ? ((await createAdminClient().auth.admin.mfa.listFactors({ userId: id })).data?.factors.filter((f) => f.status === "verified").length ?? 0)
-    : 0;
+  // 確かめられなかったとき（null）は、解除の欄を黙って隠さずに案内を出す
+  const totpCount = viewer.isAdmin && id !== viewer.id && p.status !== "withdrawn" ? await countTotp(id) : 0;
   return (
     <Page title={p.full_name} back={{ href: "/treasury/members", label: "会員" }} action={<StatusBadge status={memberStatus[p.status]} />}>
       <Split
@@ -76,7 +77,12 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                 <ActionForm action={setMemberStatus} hidden={{ id, status: "withdrawn" }} variant="destructive" submitLabel="退会処理をする" confirm={{ title: `${p.full_name}さんを退会にしますか？`, description: "ログインできなくなり、口座情報を削除します。元に戻せません。会計の記録は残ります。" }} />
               )}
             </Card>
-            {totpCount > 0 && (
+            {totpCount === null && (
+              <Card title="認証アプリの登録を解除する">
+                <Muted>認証アプリの登録状況を確認できませんでした。時間をおいて画面を開き直してください。</Muted>
+              </Card>
+            )}
+            {totpCount !== null && totpCount > 0 && (
               <Card title="認証アプリの登録を解除する">
                 <Muted>認証アプリを入れたスマホをなくした会員のために使います。本人確認をしてから解除してください。解除すると、次に会計管理画面を開いたときに登録し直します。本人にメールで知らせ、操作履歴に残ります。</Muted>
                 <ActionForm action={resetMemberMfa} hidden={{ id }} variant="destructive" submitLabel="登録を解除する" confirm={{ title: `${p.full_name}さんの認証アプリの登録を解除しますか？`, description: "本人確認が済んでいることを確かめてください。" }} />
@@ -95,4 +101,13 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
       />
     </Page>
   );
+}
+
+async function countTotp(userId: string): Promise<number | null> {
+  const { data, error } = await createAdminClient().auth.admin.mfa.listFactors({ userId });
+  if (error) {
+    logUnexpected("listFactors", error);
+    return null;
+  }
+  return data.factors.filter((f) => f.status === "verified").length;
 }

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Page } from "@/components/ui/layout";
 import { requireMember } from "@/lib/auth";
 import { todayJst } from "@/lib/format";
-import { getCategories, getSettings } from "@/lib/queries";
+import { getCategories, getSettings, maybe } from "@/lib/queries";
 import { createClient } from "@/lib/supabase/server";
 import { ExpenseForm } from "../expense-form";
 
@@ -18,7 +18,7 @@ export default async function NewExpensePage() {
   ]);
   return (
     <Page title="経費を申請する" back={{ href: "/expenses", label: "経費申請" }} narrow>
-      <ExpenseForm types={types} today={todayJst()} deadlineMonths={settings.expense_deadline_months} hasBank={!!bank.data} />
+      <ExpenseForm types={types} today={todayJst()} deadlineMonths={settings.expense_deadline_months} hasBank={!!maybe(bank)} />
     </Page>
   );
 }

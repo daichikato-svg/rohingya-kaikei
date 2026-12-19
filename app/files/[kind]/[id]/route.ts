@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getViewer } from "@/lib/auth";
+import { logUnexpected } from "@/lib/log";
 import { createClient } from "@/lib/supabase/server";
 
 const EXPIRES_IN = 60; // 秒
@@ -16,21 +17,34 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ kind: 
   if (!viewer || viewer === "blocked") return new NextResponse("ログインしてください", { status: 401 });
   if (!z.uuid().safeParse(id).success) return notFound();
 
+  // 読み込みに失敗したときは「見つからない」と取り違えず、やり直せる案内を返す
+  const failed = (where: string, e: unknown) => {
+    logUnexpected(where, e);
+    return new NextResponse("ファイルを表示できませんでした。時間をおいてもう一度お試しください", { status: 503 });
+  };
+
   const supabase = await createClient();
   let target: { bucket: string; path: string } | null = null;
   if (kind === "receipt") {
-    const { data } = await supabase.from("expense_receipts").select("storage_path").eq("id", id).is("purged_at", null).maybeSingle();
+    const { data, error } = await supabase.from("expense_receipts").select("storage_path").eq("id", id).is("purged_at", null).maybeSingle();
+    if (error) return failed("files receipt", error);
     if (data) target = { bucket: "receipts", path: data.storage_path };
   } else if (kind === "proof") {
-    const { data } = await supabase.from("collection_members").select("report_attachment_path").eq("id", id).is("attachment_purged_at", null).maybeSingle();
+    const { data, error } = await supabase.from("collection_members").select("report_attachment_path").eq("id", id).is("attachment_purged_at", null).maybeSingle();
+    if (error) return failed("files proof", error);
     if (data?.report_attachment_path) target = { bucket: "payment-proofs", path: data.report_attachment_path };
   } else if (kind === "manual") {
-    const { data } = await supabase.from("manual_expenses").select("receipt_path").eq("id", id).is("receipt_purged_at", null).maybeSingle();
+    const { data, error } = await supabase.from("manual_expenses").select("receipt_path").eq("id", id).is("receipt_purged_at", null).maybeSingle();
+    if (error) return failed("files manual", error);
     if (data?.receipt_path) target = { bucket: "manual-receipts", path: data.receipt_path };
   }
   if (!target) return notFound();
-  const { data } = await supabase.storage.from(target.bucket).createSignedUrl(target.path, EXPIRES_IN);
-  if (!data) return notFound();
+  const { data, error } = await supabase.storage.from(target.bucket).createSignedUrl(target.path, EXPIRES_IN);
+  if (error || !data) {
+    // Storage にファイルがないときもエラーになるので、ここは「見つからない」のまま返し、記録だけ残す
+    if (error) logUnexpected("createSignedUrl", error);
+    return notFound();
+  }
   const response = NextResponse.redirect(data.signedUrl);
   response.headers.set("Cache-Control", "private, no-store");
   return response;

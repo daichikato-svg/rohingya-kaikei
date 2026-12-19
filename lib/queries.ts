@@ -8,6 +8,15 @@ export function must<T>(result: { data: T; error: { code?: string } | null }): N
   return result.data as NonNullable<T>;
 }
 
+/**
+ * 1行だけ読む（maybeSingle の結果）。行がないときは null を返し、読み込みの失敗は例外にする。
+ * 失敗を「見つからない」「未登録」と取り違えて表示しないため
+ */
+export function maybe<R extends { data: unknown; error: { code?: string } | null }>(result: R): R["data"] | null {
+  if (result.error) throw new Error(`query failed: ${result.error.code}`);
+  return result.data;
+}
+
 export async function getUnreadCount() {
   const supabase = await createClient();
   const { count, error } = await supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null);
