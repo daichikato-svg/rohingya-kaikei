@@ -6,9 +6,11 @@
 # - 同じパスの画像は上書きする（途中で止まっても、やり直せる）。平文の画像はディスクに書かない
 # - 復号できない（鍵が違う・書き換えられている）画像があれば、その画像は戻さずに止まる
 set -euo pipefail
-cd "$(dirname "$0")/.."
 key=${1:?age の秘密鍵のファイルを指定してください}
+[ -f "$key" ] || { echo "秘密鍵のファイルがありません: $key" >&2; exit 1; }
+key="$(cd "$(dirname "$key")" && pwd)/$(basename "$key")"  # 下で移動するので、先に絶対パスにする
 shift
+cd "$(dirname "$0")/.."
 . scripts/backup-remote.sh
 remote_setup || { echo "B2 のシークレットを指定してください" >&2; exit 1; }
 : "${SUPABASE_URL:?SUPABASE_URL が空です}" "${SUPABASE_SECRET_KEY:?SUPABASE_SECRET_KEY が空です}"
