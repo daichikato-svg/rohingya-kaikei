@@ -6,6 +6,7 @@ import { z } from "zod";
 import { toUserError, UserError } from "@/lib/action";
 import { getViewer, isMfaFresh, type Viewer } from "@/lib/auth";
 import { FILE_TYPES, MAX_FILE_BYTES, safeFileName, sniffType, type FileType } from "@/lib/files";
+import { logUnexpected } from "@/lib/log";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const kind = z.enum(["receipt", "proof", "manual"]);
@@ -27,10 +28,12 @@ async function currentViewer(k: Kind): Promise<Viewer> {
 const prefix = (k: Kind, viewer: Viewer, targetId: string) => (k === "manual" ? `${targetId}/` : `${viewer.id}/${targetId}/`);
 
 type Fail = { ok: false; error: string; needMfa?: boolean };
-const fail = (e: unknown): Fail =>
-  e instanceof MfaRequired
-    ? { ok: false, needMfa: true, error: "認証コードを入力してください" }
-    : { ok: false, error: e instanceof UserError ? e.message : "アップロードに失敗しました" };
+function fail(where: string, e: unknown): Fail {
+  if (e instanceof MfaRequired) return { ok: false, needMfa: true, error: "認証コードを入力してください" };
+  if (e instanceof UserError) return { ok: false, error: e.message };
+  logUnexpected(where, e);
+  return { ok: false, error: "アップロードに失敗しました" };
+}
 
 const requestSchema = z.object({
   kind,
@@ -62,7 +65,7 @@ export async function requestUpload(input: z.input<typeof requestSchema>): Promi
     if (error) throw error;
     return { ok: true, url: data.signedUrl, path };
   } catch (e) {
-    return fail(e);
+    return fail("requestUpload", e);
   }
 }
 
@@ -122,7 +125,7 @@ export async function completeUpload(input: z.input<typeof completeSchema>): Pro
     revalidatePath("/", "layout");
     return { ok: true, receipt };
   } catch (e) {
-    return fail(e);
+    return fail("completeUpload", e);
   }
 }
 
