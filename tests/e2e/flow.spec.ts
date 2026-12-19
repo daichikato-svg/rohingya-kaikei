@@ -28,9 +28,13 @@ test.afterEach(() => {
 });
 
 test("未ログインはログイン画面、一般会員は会計管理画面に入れない", async ({ page }) => {
-  for (const path of ["/", "/expenses", "/treasury", "/treasury/reports"]) {
+  await page.goto("/");
+  await expect(page).toHaveURL(/\/login$/);
+  // ホーム以外は、ログインのあとに開こうとした画面へ戻れるよう、戻り先を付ける
+  for (const path of ["/expenses", "/treasury", "/treasury/reports?mode=year"]) {
     await page.goto(path);
-    await expect(page).toHaveURL(/\/login$/);
+    await expect(page).toHaveURL(`http://localhost:3100/login?next=${encodeURIComponent(path)}`);
+    await expect(page.getByText("ログインのあと、開いていた画面に戻ります。")).toBeVisible();
   }
   await expect(page.getByRole("button", { name: "Googleでログイン" })).toBeVisible();
   await member.goto("/treasury/members");

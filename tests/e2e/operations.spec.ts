@@ -48,6 +48,14 @@ test("ログイン画面：理由ごとの案内と、アプリ内ブラウザ�
     await page.goto(`/auth/callback?${query}`);
     await expect(page).toHaveURL(new RegExp(`/login\\?error=${expected}$`));
   }
+  // ログインを中止しても、やり直したときに元の画面へ戻れるよう、戻り先を引き継ぐ。戻り先の Cookie は消す
+  await page.context().addCookies([{ name: "kaikei_return", value: "/expenses", domain: "localhost", path: "/auth/callback" }]);
+  await page.goto("/auth/callback?error=access_denied");
+  await expect(page).toHaveURL(/\/login\?error=cancelled&next=%2Fexpenses$/);
+  expect((await page.context().cookies("http://localhost:3100/auth/callback")).some((c) => c.name === "kaikei_return")).toBe(false);
+  // サイトの外は戻り先にしない
+  await page.goto(`/login?next=${encodeURIComponent("//evil.example.com")}`);
+  await expect(page.getByText("ログインのあと、開いていた画面に戻ります。")).toHaveCount(0);
   await page.goto("/login");
   // 手元では Google が未設定。英語のエラー画面に飛ばず、その場で知らせる
   await page.getByRole("button", { name: "Googleでログイン" }).click();
@@ -350,7 +358,7 @@ test("ログアウトすると、戻っても見られない", async () => {
   await member.getByRole("button", { name: "ログアウト" }).click();
   await member.waitForURL("**/login");
   await member.goto("/expenses");
-  await expect(member).toHaveURL(/\/login$/);
+  await expect(member).toHaveURL(/\/login\?next=%2Fexpenses$/);
 });
 
 // 会計担当者の認証アプリを外すので、最後に行う

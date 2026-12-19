@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { verifyTotp } from "@/app/(auth)/mfa/actions";
 import { ActionForm } from "@/components/form/action-form";
+import { toastError } from "@/components/form/login-again";
 import { OtpField } from "@/components/form/otp-field";
 import { Button } from "@/components/ui/button";
 import { startTotpEnrollment } from "../actions";
@@ -21,7 +22,7 @@ export function TotpEnroll() {
             try {
               const r = await startTotpEnrollment();
               if (r.ok) setFactor(r);
-              else toast.error(r.error);
+              else toastError(r);
             } catch {
               toast.error("通信に失敗しました。電波の良い場所でもう一度お試しください");
             }

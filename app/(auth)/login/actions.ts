@@ -1,8 +1,9 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { supabaseKey, supabaseUrl } from "@/lib/env";
 import { logUnexpected } from "@/lib/log";
+import { RETURN_COOKIE, returnCookieOptions, returnPath } from "@/lib/return-path";
 import { createClient } from "@/lib/supabase/server";
 
 /** 未設定のまま進むと英語のエラー画面に移ってしまうので、先に確かめる */
@@ -11,7 +12,8 @@ async function isGoogleEnabled() {
   return res.ok && ((await res.json()) as { external?: { google?: boolean } }).external?.google === true;
 }
 
-export async function startGoogleLogin(): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
+/** next は、ログインのあとに戻る画面。サイト内のパスだけを、/auth/callback にだけ送られる Cookie に入れる */
+export async function startGoogleLogin(next?: unknown): Promise<{ ok: true; url: string } | { ok: false; error: string }> {
   const failed = { ok: false, error: "ログインを開始できませんでした。時間をおいてお試しください" } as const;
   // Server Action の Origin は Next.js が Host と一致することを確認済み。戻り先は Supabase の許可リストでも制限される
   const origin = (await headers()).get("origin");
@@ -30,5 +32,10 @@ export async function startGoogleLogin(): Promise<{ ok: true; url: string } | { 
     logUnexpected("signInWithOAuth", error);
     return failed;
   }
+  // OAuth の戻り先（redirectTo）は変えないので、Supabase の許可リストはそのままでよい
+  const back = returnPath(next);
+  const jar = await cookies();
+  if (back) jar.set(RETURN_COOKIE, back, returnCookieOptions);
+  else jar.delete({ name: RETURN_COOKIE, path: returnCookieOptions.path });
   return { ok: true, url: data.url };
 }

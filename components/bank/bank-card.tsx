@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
+import { toastError } from "@/components/form/login-again";
 import { MfaDialog } from "@/components/form/mfa-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -23,7 +24,7 @@ export function BankCard({ userId, last4 }: { userId: string; last4: string | nu
         const r = await revealBankAccount(userId);
         if (r.ok) setAccount(r.account);
         else if (r.needMfa) setMfa(true);
-        else toast.error(r.error);
+        else toastError(r);
       } catch {
         toast.error("通信に失敗しました。電波の良い場所でもう一度お試しください");
       }
