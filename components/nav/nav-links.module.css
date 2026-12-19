@@ -27,6 +27,9 @@
 .bell {
   @apply relative inline-flex size-11 items-center justify-center rounded-lg hover:bg-muted;
 }
+.bellActive {
+  @apply bg-secondary text-primary;
+}
 .bell svg {
   @apply size-5;
 }
