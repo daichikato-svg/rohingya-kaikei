@@ -64,7 +64,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
         <Stat label="支出総額" value={yenText(s.expense_total)} />
         <Stat label="収支（収入−支出）" value={yenText(s.net)} tone={s.net < 0 ? "danger" : undefined} />
       </Grid>
-      <Grid cols={3}>
+      <Grid cols={2}>
         <Stat label="期首残高" value={yenText(s.opening_balance)} note={s.opening_registered ? "繰越金を含む" : "この年度の期首残高は未登録"} />
         <Stat label="期末残高" value={yenText(s.closing_balance)} />
       </Grid>
