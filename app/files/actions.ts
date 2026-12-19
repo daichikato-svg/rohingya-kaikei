@@ -18,7 +18,7 @@ class MfaRequired extends Error {}
 
 async function currentViewer(k: Kind): Promise<Viewer> {
   const viewer = await getViewer();
-  if (!viewer || viewer === "blocked") throw new UserError("ログインし直してください");
+  if (!viewer || viewer === "blocked") throw new UserError("ログインが切れています。ログインし直してください");
   if (k === "manual") {
     if (!viewer.isTreasurer) throw new UserError("会計担当者だけが添付できます");
     if (!viewer.aal2 || !(await isMfaFresh())) throw new MfaRequired();

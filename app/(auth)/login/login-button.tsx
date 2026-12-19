@@ -7,7 +7,8 @@ import { startGoogleLogin } from "./actions";
 import { GoogleLogo } from "./google-logo";
 import styles from "./login-button.module.css";
 
-export function LoginButton() {
+/** next は、ログインのあとに戻る画面（サーバー側でもう一度確かめる） */
+export function LoginButton({ next }: { next?: string }) {
   const [pending, start] = useTransition();
   const [leaving, setLeaving] = useState(false);
   const [error, setError] = useState("");
@@ -24,7 +25,7 @@ export function LoginButton() {
           start(async () => {
             setError("");
             try {
-              const result = await startGoogleLogin();
+              const result = await startGoogleLogin(next);
               if (!result.ok) return setError(result.error);
               setLeaving(true);
               window.location.assign(result.url);

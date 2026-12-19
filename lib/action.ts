@@ -3,7 +3,7 @@ import { revalidatePath } from "next/cache";
 import { after } from "next/server";
 import type { z } from "zod";
 import type { ActionResult } from "@/lib/action-types";
-import { getViewer, isMfaFresh, type Viewer } from "@/lib/auth";
+import { getViewer, isMfaFresh, loginExpired, type Viewer } from "@/lib/auth";
 import { logUnexpected } from "@/lib/log";
 import { flushOutbox } from "@/lib/mail/outbox";
 import { createClient } from "@/lib/supabase/server";
@@ -52,7 +52,7 @@ type Done = { message?: string; redirectTo?: string; id?: string } | void;
 export function defineAction<S extends z.ZodType>(level: Level, schema: S, run: (input: z.output<S>, viewer: Viewer) => Promise<Done>) {
   return async (form: FormData): Promise<ActionResult> => {
     const viewer = await getViewer();
-    if (!viewer || viewer === "blocked") return { ok: false, error: "ログインし直してください" };
+    if (!viewer || viewer === "blocked") return loginExpired();
     if (level !== "member") {
       if (level === "admin" ? !viewer.isAdmin : !viewer.isTreasurer) return { ok: false, error: "この操作をする権限がありません" };
       if (!viewer.aal2 || !(await isMfaFresh())) return { ok: false, needMfa: true, error: "認証コードを入力してください" };

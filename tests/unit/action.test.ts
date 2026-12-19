@@ -5,7 +5,7 @@ import type { Viewer } from "@/lib/auth";
 const mocks = vi.hoisted(() => ({ getViewer: vi.fn(), isMfaFresh: vi.fn(), revalidatePath: vi.fn(), after: vi.fn(), rpc: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("next/server", () => ({ after: mocks.after }));
-vi.mock("@/lib/auth", () => ({ getViewer: mocks.getViewer, isMfaFresh: mocks.isMfaFresh }));
+vi.mock("@/lib/auth", () => ({ getViewer: mocks.getViewer, isMfaFresh: mocks.isMfaFresh, loginExpired: async () => ({ ok: false, error: "ログインが切れています。ログインし直してください", loginUrl: "/login?next=%2Fexpenses" }) }));
 vi.mock("@/lib/mail/outbox", () => ({ flushOutbox: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc: mocks.rpc }) }));
 const { defineAction, rpc, UserError } = await import("@/lib/action");
@@ -28,7 +28,7 @@ describe("Server Action の共通処理", () => {
   const run = vi.fn();
   it.each([[null], ["blocked"]])("ログインしていない・止められた人（%s）は実行できない", async (v) => {
     mocks.getViewer.mockResolvedValue(v);
-    expect(await defineAction("member", schema, run)(form({ name: "a" }))).toMatchObject({ ok: false, error: "ログインし直してください" });
+    expect(await defineAction("member", schema, run)(form({ name: "a" }))).toMatchObject({ ok: false, error: "ログインが切れています。ログインし直してください", loginUrl: "/login?next=%2Fexpenses" });
     expect(run).not.toHaveBeenCalled();
   });
   it.each([["treasurer", "member"], ["admin", "member"], ["admin", "treasurer"]] as const)("%s の操作を %s が呼ぶと拒否する", async (level, role) => {
