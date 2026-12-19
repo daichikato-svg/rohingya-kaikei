@@ -141,10 +141,10 @@
 
 ## フェーズ13：運用の仕組み
 
-- [ ] GitHub Actions：PR で lint・build・テスト（作成済み。GitHub 上での実行がまだ）
-- [ ] GitHub Actions：週1回の本番DBダンプ（暗号化して保管）（作成済み。手元のDBで復元まで確認。GitHub 上での実行がまだ）
-- [ ] GitHub Actions：毎日 dev と prod の Supabase にアクセス（休止対策）（作成済み。GitHub 上での実行がまだ）
-- [ ] GitHub のブランチ保護（main と develop は PR 必須）（公開リポジトリにしたので設定できる。まだ設定していない）
+- [x] GitHub Actions：PR で lint・型チェック・単体・pgTAP・E2E（Chromium・WebKit）・バックアップの復元（GitHub 上で PR ごとに実行して成功を確認）
+- [ ] GitHub Actions：週1回の本番DBダンプ（暗号化して保管）（作成済み。手元のDBと CI で復元まで確認。定期実行は既定のブランチ `main` に入ってから動くので、本番公開後に確認する）
+- [ ] GitHub Actions：毎日 dev と prod の Supabase にアクセス（休止対策）（作成済み。定期実行は `main` に入ってから動くので、本番公開後に確認する）
+- [x] GitHub のブランチ保護（main と develop は PR 必須、CI の成功が必須）（Ruleset「main と develop の保護」、#6）
 
 ## フェーズ14：総合テストと本番公開
 
