@@ -1,26 +1,34 @@
 #!/usr/bin/env bash
-# Storage の非公開バケットの画像（経費の領収書・送金報告のスクリーンショット・手動支出の領収書）を1つにまとめ、
-# age で暗号化する。DB のバックアップ（scripts/backup-db.sh）と同じ公開鍵を使う。
-# 使い方: DB_URL=... SUPABASE_URL=... SUPABASE_SECRET_KEY=... AGE_RECIPIENT=age1... scripts/backup-files.sh <出力ファイル>
-# - 一覧は DB（storage.objects）から取り、画像は Storage の API で取る。平文の画像はディスクに書かない
-# - 中身は tar（先頭に manifest.json）。戻すときは scripts/restore-files.sh を使う。Docker が必要
+# Storage の非公開バケットの画像（経費の領収書・送金報告のスクリーンショット・手動支出の領収書）を、1枚ずつ age で
+# 暗号化して Backblaze B2 に置く。まだ置いていない画像だけを送る（差分）。DB のバックアップと同じ公開鍵を使う。
+# 使い方: SUPABASE_URL=... SUPABASE_SECRET_KEY=... AGE_RECIPIENT=age1... B2_KEY_ID=... B2_APPLICATION_KEY=... \
+#         B2_BUCKET=... B2_ENDPOINT=https://s3.<リージョン>.backblazeb2.com scripts/backup-files.sh
+# - B2 の設定がなければ、画像のバックアップを飛ばして正常に終わる（DB のバックアップは別の工程なので止めない）
+# - 平文の画像はディスクに書かない（暗号化したものだけを一時ファイルに書いて送る）
+# - Storage の読み書きは scripts/storage_files.py、置き場所の読み書きは scripts/backup-remote.sh にまとめてある
 set -euo pipefail
 cd "$(dirname "$0")/.."
-out=${1:?出力ファイルを指定してください}
-: "${DB_URL:?DB_URL が空です}" "${SUPABASE_URL:?SUPABASE_URL が空です}" "${SUPABASE_SECRET_KEY:?SUPABASE_SECRET_KEY が空です}"
+. scripts/backup-remote.sh
+if ! remote_setup; then
+  echo "::notice::B2 のシークレット（B2_KEY_ID・B2_APPLICATION_KEY・B2_BUCKET・B2_ENDPOINT）が未設定のため、画像のバックアップを飛ばしました"
+  exit 0
+fi
+: "${SUPABASE_URL:?SUPABASE_URL が空です}" "${SUPABASE_SECRET_KEY:?SUPABASE_SECRET_KEY が空です}"
 : "${AGE_RECIPIENT:?AGE_RECIPIENT（age の公開鍵）が空です}"
 case "$AGE_RECIPIENT" in age1*) ;; *) echo "AGE_RECIPIENT は age1 で始まる公開鍵にしてください（秘密鍵を入れないでください）" >&2; exit 1 ;; esac
-export DB_URL SUPABASE_URL SUPABASE_SECRET_KEY
-trap '[ $? -eq 0 ] || rm -f "$out"' EXIT # 途中で失敗したら、壊れたファイルを残さない
-buckets="'receipts', 'payment-proofs', 'manual-receipts'"
-# 接続文字列をコマンドの引数に出さないように、環境変数で渡す
-list=$(docker run --rm --network host -e DB_URL -e Q="select bucket_id, name, coalesce(metadata->>'mimetype', ''), coalesce(metadata->>'size', '')
-  from storage.objects where bucket_id in ($buckets) order by bucket_id, name" postgres:17-alpine \
-  sh -c 'psql "$DB_URL" -qAt -F "$(printf "\t")" -v ON_ERROR_STOP=1 -c "$Q"')
-count=$(printf '%s' "$list" | grep -c . || true)
-printf '%s\n' "$list" | python3 -I scripts/storage-archive.py pack | scripts/age.sh -r "$AGE_RECIPIENT" >"$out"
-if [ "$(head -c 21 "$out")" != "age-encryption.org/v1" ]; then
-  echo "age で暗号化されていません" >&2
-  exit 1
-fi
-echo "画像のバックアップを作成しました: $count 件、$(du -h "$out" | cut -f1)"
+export SUPABASE_URL SUPABASE_SECRET_KEY
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+python3 -I scripts/storage_files.py list | cut -f1 | sort >"$work/storage"
+remote_list >"$work/remote"
+comm -23 "$work/storage" "$work/remote" >"$work/new"     # Storage にあって、まだ置いていない画像
+comm -13 "$work/storage" "$work/remote" >"$work/gone"    # 置いてあるが、Storage にはもうない画像（保管期間で消したものなど）
+sent=0
+while IFS= read -r key; do
+  python3 -I scripts/storage_files.py backup "$AGE_RECIPIENT" "$key" "$work/enc" </dev/null
+  remote_put "$key" "$work/enc" </dev/null
+  rm -f "$work/enc"
+  sent=$((sent + 1))
+done <"$work/new"
+echo "画像のバックアップ: Storage $(wc -l <"$work/storage") 件、新しく送った画像 $sent 件、Storage にない画像 $(wc -l <"$work/gone") 件"

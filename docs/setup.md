@@ -52,7 +52,7 @@ npm run test:db                            # RLS と DB 関数（手元の DB �
 npx playwright install chromium            # 初回だけ
 npm run test:e2e                           # 画面の通し操作、APIの直接呼び出し、同時実行、メール
 npm run test:e2e:webkit                    # 同じテストを iPhone Safari と同じエンジンで（ブラウザは Docker の中で動く）
-npm run test:backup                        # バックアップを作り、空の DB に復元して件数と残高を比べる。画像も暗号化して戻せるか確かめる
+npm run test:backup                        # バックアップを作り、空の DB に復元して件数と残高を比べる。画像の暗号化・差分・復元も確かめる
 ```
 
 E2E は、実行のたびに**手元の DB を初期化する**。手元以外の Supabase には接続しないようになっている。
@@ -179,11 +179,21 @@ select private.bootstrap_admin('<その人の @keio.jp アドレス>');
 | --- | --- |
 | `SUPABASE_DB_URL_PROD` | 週次バックアップ用の接続文字列 |
 | `SUPABASE_SECRET_KEY_PROD` | 週次バックアップで画像を取り出すための prod の secret key（`SUPABASE_URL_PROD` と組で使う） |
+| `B2_KEY_ID` / `B2_APPLICATION_KEY` | 画像のバックアップを置く Backblaze B2 のアプリケーションキー（下の手順で作る） |
+| `B2_BUCKET` | B2 のバケット名 |
+| `B2_ENDPOINT` | B2 の S3 互換のエンドポイント（例：`https://s3.us-west-004.backblazeb2.com`。バケットの画面の Endpoint に `https://` を付ける） |
 | `BACKUP_AGE_RECIPIENT`（シークレットではなく **Variables** に入れる） | バックアップの暗号化に使う age の公開鍵（`age1...`） |
 | `SUPABASE_URL_DEV` / `SUPABASE_URL_PROD` と各 publishable key | 毎日の休止対策アクセス（`SUPABASE_URL_PROD` は画像のバックアップでも使う） |
 
 - `SUPABASE_DB_URL_PROD` は、Supabase の Connect に出る **Session pooler** の接続文字列を使う。Direct connection は IPv6 専用で、GitHub Actions からつながらない。
 - 定期実行は、既定のブランチ（`main`）に入ってから動き始める。
+- `SUPABASE_SECRET_KEY_PROD` は DB と Storage を何でも読み書きできるので、`SUPABASE_DB_URL_PROD` と同じく、バックアップ専用の非公開リポジトリのシークレットにだけ置く。
+- Backblaze B2 の準備（画像のバックアップ。#59）
+  1. 共有 Gmail で Backblaze のアカウントを作る（10GB までは無料。超えた分は従量課金）。
+  2. Buckets → Create a Bucket。名前は世界で一意にする。**Private**、Default Encryption は Enable、Object Lock は不要。Lifecycle Settings は「Keep all versions of the file」（上書きされても前の版が残る）。
+  3. Application Keys → Add a New Application Key。Allow access to Bucket(s) は**このバケットだけ**、Type of Access は **Read and Write**、「Allow List All Bucket Names」は付けない。削除の権限を付けたくないので、B2 の CLI か API で作るときは `listFiles,readFiles,writeFiles` だけにする（画面の Read and Write には削除も含まれる）。
+  4. 表示された keyID と applicationKey（1回しか表示されない）を `B2_KEY_ID`・`B2_APPLICATION_KEY` に、バケット名と Endpoint を `B2_BUCKET`・`B2_ENDPOINT` に入れる。applicationKey はパスワード管理アプリにも保管する。
+  5. Actions の「本番DBと画像の週次バックアップ」を `workflow_dispatch` で動かし、ログに「新しく送った画像 N 件」と出ること、B2 のバケットに `files/` が増えたことを確かめる。
 - バックアップの鍵は age の公開鍵と秘密鍵の組にする。GitHub に置くのは公開鍵だけで、暗号化はできても復号はできない。秘密鍵は、復元する人（#17 で決める）が GitHub の外の安全な場所に保管する。秘密鍵を失うとバックアップを開けない。
 
   ```bash
@@ -196,20 +206,20 @@ select private.bootstrap_admin('<その人の @keio.jp アドレス>');
 
 ### バックアップと復元
 
-> **リポジトリを公開する場合**：公開リポジトリの Artifacts は、GitHub にログインした人なら誰でもダウンロードできる。そのため `backup.yml` は公開リポジトリでは失敗するようにしてある。バックアップ専用の**非公開リポジトリ**を作り、`backup.yml` と `scripts/backup-db.sh`・`scripts/backup-files.sh`・`scripts/storage-archive.py`・`scripts/age.sh` とシークレットをそちらに置く。また、公開リポジトリの定期実行は、60日間更新がないと自動で止まる（`keepalive.yml` も非公開側に置けば避けられる）。
+> **リポジトリを公開する場合**：公開リポジトリの Artifacts は、GitHub にログインした人なら誰でもダウンロードできる。そのため `backup.yml` は公開リポジトリでは失敗するようにしてある。バックアップ専用の**非公開リポジトリ**を作り、`backup.yml` と `scripts/backup-db.sh`・`scripts/backup-files.sh`・`scripts/backup-remote.sh`・`scripts/storage_files.py`・`scripts/age.sh` とシークレットをそちらに置く。また、公開リポジトリの定期実行は、60日間更新がないと自動で止まる（`keepalive.yml` も非公開側に置けば避けられる）。
 
-毎週日曜3時に、次の2つを同じ age の公開鍵で暗号化し、Actions の Artifacts に残す。DB は `kaikei-db-backup` に90日間、画像は `kaikei-files-backup` に15日間（最新の2〜3回分）。口座情報を読むには、バックアップとは別に `BANK_ENCRYPTION_KEYS` も必要。
+毎週日曜3時に、次の2つを同じ age の公開鍵で暗号化して保管する。口座情報を読むには、バックアップとは別に `BANK_ENCRYPTION_KEYS` も必要。
 
-| ファイル | 中身 | 作るスクリプト |
+| 対象 | 置き場所 | 作るスクリプト |
 | --- | --- | --- |
-| `kaikei-YYYYMMDD.dump.age` | DB のダンプ（`public`・`private`・`auth`） | `scripts/backup-db.sh` |
-| `kaikei-YYYYMMDD.files.tar.age` | 非公開バケット `receipts`・`payment-proofs`・`manual-receipts` の画像（tar。先頭に一覧の `manifest.json`） | `scripts/backup-files.sh` |
+| DB のダンプ（`public`・`private`・`auth`） | バックアップ用リポジトリの Actions の Artifacts（`kaikei-db-backup`、90日） | `scripts/backup-db.sh` |
+| 非公開バケット `receipts`・`payment-proofs`・`manual-receipts` の画像 | Backblaze B2 のバケット（`files/<バケット>/<Storage のパス>.age`） | `scripts/backup-files.sh` |
 
-- 画像の一覧は DB の `storage.objects` から取り、画像は Storage の API で取る（2026-12-19 決定、#59）。Supabase の自動バックアップは画像を含まないため。
-- 画像の取り出しには secret key（`SUPABASE_SECRET_KEY_PROD`）が要る。この鍵は DB と Storage を何でも読み書きできるので、`SUPABASE_DB_URL_PROD` と同じく、バックアップ専用の非公開リポジトリのシークレットにだけ置く。
-- 平文の画像はディスクに書かない（取り出しながら tar にまとめ、そのまま age に渡す）。
-- 画像のバックアップは毎回すべての画像を入れるので、最新の1つがあれば戻せる。Artifacts の容量（GitHub Free の Organization で 500MB）に収めるため、15日で消す。保管期間を過ぎて消した画像は、その後のバックアップには入らない。
-- 画像は毎回すべて取り出すので、Supabase の転送量（無料枠は月5GB）を使う。画像の合計が数百MBを超えたら、Supabase の Usage で転送量を確かめる（画像の合計が1GBなら、バックアップだけで月に約4GB）。
+- 画像は1枚ずつ暗号化し、まだ B2 に置いていない画像だけを送る（差分。2026-12-19 決定、#59）。Supabase の自動バックアップは画像を含まず、GitHub の Artifacts（500MB）は画像には足りないため。
+- 平文の画像はディスクに書かない（暗号化したものだけを一時ファイルに書いて送る）。
+- Storage の読み書きは `scripts/storage_files.py`、B2 の読み書きは `scripts/backup-remote.sh` にまとめてある。画像の保存先を Supabase から移すときは、`storage_files.py` の3つの関数だけを直す。
+- B2 のシークレットが未設定のときは、画像の工程を飛ばしてログ（`::notice::`）に出す。DB のバックアップは止めない。
+- 保管期間（会計年度の終了後3年）を過ぎて Storage から消した画像は、B2 には残る（キーに削除の権限を付けないため）。バックアップのログの「Storage にない画像」の件数を見て、年に1回、管理者が B2 の画面で消す。
 
 認証アプリの秘密・ログイン中のセッション・使い捨てのトークンは**入れない**（漏れたときに、認証コードを作られたりなりすまされたりしないため）。復元したあとは、会計担当者が認証アプリを登録し直し、全員がログインし直す。age は改ざんも検知するので、書き換えられたファイルは復号できない（`npm run test:backup` で確かめている）。
 
@@ -223,17 +233,16 @@ pg_restore --no-owner --no-privileges -d "<空のDBの接続文字列>" kaikei.d
 rm kaikei.dump
 ```
 
-画像は、DB を戻したあとに戻す。バケットは、先にマイグレーション（`npx supabase db push`）で作っておく。同じパスの画像は上書きするので、途中で止まってもやり直せる。一覧（`manifest.json`）と中身が合わない、改ざんされているときは途中で止まる。
+画像は、DB を戻したあとに戻す。バケットは、先にマイグレーション（`npx supabase db push`）で作っておく。同じパスの画像は上書きするので、途中で止まってもやり直せる。復号できない（鍵が違う・書き換えられている）画像があれば、その画像は戻さずに止まる。B2 のキーは、読み取りの権限があるもの（`readFiles`）を使う。
 
 ```bash
-# 中身の確認（画像はディスクに書かれない）
-scripts/age.sh -d -i kaikei-backup-key.txt < kaikei-YYYYMMDD.files.tar.age | tar -t
-# 戻す先の Supabase の URL と secret key を指定して、Storage にアップロードする
+# 戻す先の Supabase と、B2 の値を指定する。パスを指定しなければすべて戻す
 SUPABASE_URL=https://<project>.supabase.co SUPABASE_SECRET_KEY=<secret key> \
-  scripts/restore-files.sh kaikei-backup-key.txt kaikei-YYYYMMDD.files.tar.age
+B2_KEY_ID=<keyID> B2_APPLICATION_KEY=<applicationKey> B2_BUCKET=<バケット名> B2_ENDPOINT=https://s3.<リージョン>.backblazeb2.com \
+  scripts/restore-files.sh kaikei-backup-key.txt [receipts/<パス> ...]
 ```
 
-手元の空の PostgreSQL への復元では、件数と残高の一致を確認した。画像は、手元の Supabase で、消したあとに戻すと同じ中身と種類になることを確認した（`npm run test:backup`）。Supabase のプロジェクトには `auth` の表が最初からあるため、そのままでは衝突する。Supabase への復元手順は、公開前に dev で一度試して確定する。
+手元の空の PostgreSQL への復元では、件数と残高の一致を確認した。画像は、手元の Supabase と、B2 の代わりの手元のフォルダーで、暗号化されていること、2回目からは新しい画像だけを送ること、消したあとに戻すと同じ中身と種類になることを確認した（`npm run test:backup`）。B2 との通信そのもの（aws cli）は、B2 のバケットを作ったあとに `workflow_dispatch` で一度動かして確かめる。Supabase のプロジェクトには `auth` の表が最初からあるため、そのままでは衝突する。Supabase への復元手順は、公開前に dev で一度試して確定する。
 
 ### 認証アプリを失くした
 

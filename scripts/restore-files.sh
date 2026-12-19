@@ -1,13 +1,26 @@
 #!/usr/bin/env bash
-# scripts/backup-files.sh で作った画像のバックアップを復号し、Storage に戻す。
-# 使い方: SUPABASE_URL=... SUPABASE_SECRET_KEY=... scripts/restore-files.sh <age の秘密鍵のファイル> <バックアップ>
-# - バケット（receipts・payment-proofs・manual-receipts）は、先にマイグレーションで作っておく
-# - 同じパスの画像は上書きする（やり直しても重複しない）。平文の画像はディスクに書かない
-# - 一覧と中身が合わない、改ざんされている（age が復号を拒む）ときは途中で止まる
+# scripts/backup-files.sh で置いた画像を、復号して Storage に戻す。
+# 使い方: SUPABASE_URL=... SUPABASE_SECRET_KEY=... B2_KEY_ID=... B2_APPLICATION_KEY=... B2_BUCKET=... B2_ENDPOINT=... \
+#         scripts/restore-files.sh <age の秘密鍵のファイル> [<バケット>/<パス> ...]
+# - パスを指定しなければ、置いてある画像をすべて戻す。バケットは、先にマイグレーションで作っておく
+# - 同じパスの画像は上書きする（途中で止まっても、やり直せる）。平文の画像はディスクに書かない
+# - 復号できない（鍵が違う・書き換えられている）画像があれば、その画像は戻さずに止まる
 set -euo pipefail
 cd "$(dirname "$0")/.."
 key=${1:?age の秘密鍵のファイルを指定してください}
-file=${2:?バックアップのファイルを指定してください}
+shift
+. scripts/backup-remote.sh
+remote_setup || { echo "B2 のシークレットを指定してください" >&2; exit 1; }
 : "${SUPABASE_URL:?SUPABASE_URL が空です}" "${SUPABASE_SECRET_KEY:?SUPABASE_SECRET_KEY が空です}"
 export SUPABASE_URL SUPABASE_SECRET_KEY
-scripts/age.sh -d -i "$key" <"$file" | python3 -I scripts/storage-archive.py unpack
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+if [ $# -gt 0 ]; then printf '%s\n' "$@" >"$work/list"; else remote_list >"$work/list"; fi
+restored=0
+while IFS= read -r path; do
+  remote_get "$path" "$work/enc" </dev/null
+  python3 -I scripts/storage_files.py restore "$key" "$work/enc" "$path" </dev/null
+  rm -f "$work/enc"
+  restored=$((restored + 1))
+done <"$work/list"
+echo "画像 $restored 件を戻しました"

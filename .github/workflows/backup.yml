@@ -26,23 +26,20 @@ jobs:
         env:
           DB_URL: ${{ secrets.SUPABASE_DB_URL_PROD }}
           AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
-      # 領収書・送金報告・手動支出の画像（非公開バケット）。DB と同じ公開鍵で暗号化し、平文はディスクに書かない
-      - run: scripts/backup-files.sh "kaikei-$(date -u +%Y%m%d).files.tar.age"
-        env:
-          DB_URL: ${{ secrets.SUPABASE_DB_URL_PROD }}
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL_PROD }}
-          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY_PROD }}
-          AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: kaikei-db-backup
           path: "*.dump.age"
           retention-days: 90
           if-no-files-found: error
-      # 画像は毎回すべてを入れるので、最新の2〜3回分だけ残す（Artifacts の容量 500MB に収めるため。docs/infrastructure.md 6章）
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: kaikei-files-backup
-          path: "*.files.tar.age"
-          retention-days: 15
-          if-no-files-found: error
+      # 領収書・送金報告・手動支出の画像（非公開バケット）を、1枚ずつ age で暗号化して Backblaze B2 に置く（新しい画像だけ）。
+      # DB のバックアップを保存したあとに行う。B2 のシークレットが未設定なら、飛ばしてログに出す（docs/setup.md 9章）
+      - run: scripts/backup-files.sh
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL_PROD }}
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY_PROD }}
+          AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+          B2_KEY_ID: ${{ secrets.B2_KEY_ID }}
+          B2_APPLICATION_KEY: ${{ secrets.B2_APPLICATION_KEY }}
+          B2_BUCKET: ${{ secrets.B2_BUCKET }}
+          B2_ENDPOINT: ${{ secrets.B2_ENDPOINT }}
