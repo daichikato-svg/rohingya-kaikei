@@ -28,9 +28,10 @@ export async function flushOutbox() {
       const { data, error } = await db.rpc("claim_emails", { p_limit: 15 });
       if (error) throw new Error(`claim_emails: ${error.code}`);
       if (!data.length) {
-        // 送り終えたメールの記録（宛先と名前が入っている）は、90日たったら消す
-        const purged = await db.rpc("purge_old_emails");
-        if (purged.error) console.error(`purge_old_emails failed: ${purged.error.code}`);
+        // 送り終えたメールの記録（宛先と名前が入っている）は90日、サイト内通知（差し戻しの理由などが入る）は1年たったら消す
+        const [emails, notifications] = await Promise.all([db.rpc("purge_old_emails"), db.rpc("purge_old_notifications")]);
+        if (emails.error) console.error(`purge_old_emails failed: ${emails.error.code}`);
+        if (notifications.error) console.error(`purge_old_notifications failed: ${notifications.error.code}`);
         return;
       }
       await Promise.all(

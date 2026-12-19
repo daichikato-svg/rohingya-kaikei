@@ -328,8 +328,10 @@ test("会員：通知先の修正、権限の変更、停止と再開、退会",
   await treasurer.goto(`/treasury/members/${ID.member2}`);
   await act(treasurer, "利用を停止する", "利用を停止しました");
   await act(treasurer, "利用を再開する", "利用を再開しました");
+  expect(Number(sql(`select count(*) from public.notifications where user_id = '${ID.member2}'`)), "退会の前には通知がある").toBeGreaterThan(0);
   await act(treasurer, "退会処理をする", "退会処理をしました");
   expect(sql(`select status, (select count(*) from public.bank_accounts b where b.user_id = p.id) from public.profiles p where id = '${ID.member2}'`)).toBe("withdrawn|0");
+  expect(sql(`select count(*) from public.notifications where user_id = '${ID.member2}'`), "退会したら通知を消す").toBe("0");
 });
 
 test("会計担当者は管理者の通知先を直せず、送れなかったメールを確かめられる", async () => {
@@ -337,13 +339,17 @@ test("会計担当者は管理者の通知先を直せず、送れなかった�
   await expect(treasurer.getByText("会計担当者と管理者の通知先を直せるのは管理者だけです。")).toBeVisible();
   await expect(treasurer.getByLabel("新しい通知先")).toHaveCount(0);
 
-  sql(`insert into public.email_outbox (to_address, template, payload, status, attempts, last_error)
-       values ('typo-addr@example.com', 'x', '{"name": "架空 花子", "title": "経費申請が差し戻されました"}', 'failed', 5, '550 <typo-addr@example.com> rejected')`);
+  sql(`insert into public.email_outbox (user_id, to_address, template, payload, status, attempts, last_error)
+       values ('${ID.member1}', 'typo-addr@example.com', 'x', '{"name": "架空 花子", "title": "経費申請が差し戻されました"}', 'failed', 5, '550 <typo-addr@example.com> rejected')`);
   await treasurer.goto("/treasury/settings");
   await treasurer.getByRole("link", { name: "送れなかったメールを見る" }).click();
   await expect(treasurer.getByRole("cell", { name: "架空 花子" })).toBeVisible();
   await expect(treasurer.getByText("550 <（アドレス）> rejected")).toBeVisible();
   expect(await treasurer.content()).not.toContain("typo-addr");
+  // 会員名から、通知先を直す会員の画面へ移れる
+  await treasurer.getByRole("link", { name: "架空 花子" }).click();
+  await treasurer.waitForURL(`**/treasury/members/${ID.member1}`);
+  await expect(treasurer.getByLabel("新しい通知先")).toBeVisible();
 });
 
 test("管理者が1人のときは注意を出し、最後の管理者は外せず、会員の画面から管理者を増やせる", async () => {
