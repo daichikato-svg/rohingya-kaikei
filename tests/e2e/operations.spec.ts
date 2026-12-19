@@ -213,8 +213,7 @@ test("徴収：編集 → 未払いに戻す → 確認の取消 → 別の依�
   await treasurer.goto(`/treasury/collections/${request}`);
   await treasurer.locator("summary", { hasText: "未払いに戻す" }).click();
   await treasurer.getByLabel("理由").fill("受け取っていません");
-  await treasurer.getByRole("button", { name: "未払いに戻す" }).click();
-  await toast(treasurer, "未払いに戻しました");
+  await act(treasurer, "未払いに戻す", "未払いに戻しました", "戻す");
   await member.reload();
   await expect(member.getByText("受け取っていません")).toBeVisible();
   await report();

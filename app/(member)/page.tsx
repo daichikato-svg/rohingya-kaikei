@@ -19,7 +19,7 @@ export default async function HomePage() {
     supabase.from("collection_members").select("id, collection_requests!inner(amount_per_person)").eq("user_id", viewer.id).eq("status", "unpaid").is("collection_requests.deleted_at", null),
     supabase.from("notices").select(noticeCols).eq("importance", "important").order("created_at", { ascending: false }).limit(3),
     supabase.from("notices").select(noticeCols).eq("importance", "normal").order("created_at", { ascending: false }).limit(3),
-    supabase.from("expense_requests").select("id, used_on, requested_amount, status, categories(name)").eq("applicant_id", viewer.id).neq("status", "withdrawn").is("deleted_at", null).order("updated_at", { ascending: false }).limit(3),
+    supabase.from("expense_requests").select("id, used_on, requested_amount, project_name, status, categories(name)").eq("applicant_id", viewer.id).neq("status", "withdrawn").is("deleted_at", null).order("updated_at", { ascending: false }).limit(3),
     supabase.from("expense_requests").select("id").eq("applicant_id", viewer.id).eq("status", "returned").is("deleted_at", null),
   ]);
   const dues = must(unpaid);
@@ -58,7 +58,7 @@ export default async function HomePage() {
         {expenseRows.length ? (
           <List>
             {expenseRows.map((e) => (
-              <ListLink key={e.id} href={`/expenses/${e.id}`} title={e.categories.name} meta={`利用日 ${dateText(e.used_on)}`} aside={yenText(e.requested_amount)} badge={<StatusBadge status={expenseStatus[e.status]} />} />
+              <ListLink key={e.id} href={`/expenses/${e.id}`} title={e.project_name ?? e.categories.name} meta={`利用日 ${dateText(e.used_on)}`} aside={yenText(e.requested_amount)} badge={<StatusBadge status={expenseStatus[e.status]} />} />
             ))}
           </List>
         ) : (

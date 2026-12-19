@@ -112,6 +112,12 @@
 .numeric {
   @apply tabular-nums;
 }
+/* スマホのカード表示では、中身が空のセル（台帳の収入の行の「支出」など）を見出しごと出さない */
+@media (width < 48rem) {
+  .table td:empty {
+    @apply hidden;
+  }
+}
 
 @media (width >= 48rem) {
   .table {

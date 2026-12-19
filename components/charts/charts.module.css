@@ -22,6 +22,9 @@
 .tooltip :global(.recharts-tooltip-item) {
   color: var(--foreground) !important;
 }
+.srOnly {
+  @apply sr-only;
+}
 .empty {
   @apply py-8 text-center text-sm text-muted-foreground;
 }

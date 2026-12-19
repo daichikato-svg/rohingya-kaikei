@@ -1,0 +1,11 @@
+@reference "../../app/globals.css";
+
+.link {
+  @apply inline-flex items-center gap-0.5;
+}
+.icon {
+  @apply size-3.5 shrink-0;
+}
+.note {
+  @apply sr-only;
+}

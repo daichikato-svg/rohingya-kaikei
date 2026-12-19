@@ -42,7 +42,8 @@ export function ExpenseForm({ types, initial, today, deadlineMonths, hasBank }: 
   const [error, setError] = useState("");
   const [progress, setProgress] = useState("");
   const [, start] = useTransition();
-  const busy = progress !== "";
+  const [removing, startRemove] = useTransition();
+  const busy = progress !== "" || removing;
   // 途中で失敗してやり直したときに、下書きが2つできないように覚えておく
   const savedId = useRef(initial?.id ?? "");
   const form = useRef<HTMLFormElement>(null);
@@ -101,12 +102,17 @@ export function ExpenseForm({ types, initial, today, deadlineMonths, hasBank }: 
   }
 
   function remove(id: string) {
-    start(async () => {
+    if (busy) return;
+    startRemove(async () => {
       const body = new FormData();
       body.set("id", id);
-      const result = await removeReceipt(body);
-      if (result.ok) setReceipts((r) => r.filter((x) => x.id !== id));
-      else toast.error(result.error);
+      try {
+        const result = await removeReceipt(body);
+        if (result.ok) setReceipts((r) => r.filter((x) => x.id !== id));
+        else toast.error(result.error);
+      } catch {
+        toast.error("通信に失敗しました。電波の良い場所でもう一度お試しください");
+      }
     });
   }
 

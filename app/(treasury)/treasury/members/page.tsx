@@ -24,10 +24,11 @@ export default async function MembersPage({ searchParams }: { searchParams: Sear
   let query = supabase.from("profiles").select("id, full_name, grade, cohort, status, user_roles!user_roles_user_id_fkey(role), bank_accounts(account_last4)");
   if (q.name) query = query.ilike("full_name", `%${q.name.replace(/[\\%_]/g, "\\$&")}%`);
   if (q.status && q.status in memberStatus) query = query.eq("status", q.status as Enums<"member_status">);
+  const filtered = !!(q.name || q.status);
   const all = must(await query.order("status").order("full_name").order("id").range(...pageRange(page)));
   return (
     <Page title="会員">
-      <Filter active={!!(q.name || q.status)}>
+      <Filter active={filtered}>
         <FilterItem label="氏名"><Input name="name" defaultValue={q.name} /></FilterItem>
         <FilterItem label="状態">
           <Select name="status" defaultValue={q.status ?? ""}>
@@ -40,7 +41,7 @@ export default async function MembersPage({ searchParams }: { searchParams: Sear
         <DataTable
           rows={all.slice(0, PAGE_SIZE)}
           rowKey={(r) => r.id}
-          empty="会員が見つかりません"
+          empty={filtered ? "条件に合う会員はいません" : "会員はまだいません"}
           columns={[
             { label: "氏名", cell: (r) => <Link href={`/treasury/members/${r.id}`}><strong>{r.full_name}</strong></Link> },
             { label: "学年・期", cell: (r) => [r.grade, r.cohort].filter(Boolean).join("・") || "—" },
