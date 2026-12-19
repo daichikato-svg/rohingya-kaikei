@@ -139,7 +139,7 @@ test("承認額の変更 → 振込 → 振込の取消で振込待ちに戻る"
   await treasurer.goto(`/treasury/expenses/${id}`);
   await act(treasurer, "承認する", "承認しました");
   await treasurer.getByLabel("新しい承認額").fill("4000");
-  await treasurer.getByLabel("理由").fill("計算し直した");
+  await treasurer.getByLabel(/^理由/).fill("計算し直した");
   await act(treasurer, "変更する", "承認額を変更しました");
   await expect(treasurer.getByLabel("振込額"), "変更後の残額に入れ替わる").toHaveValue("4000");
   await act(treasurer, "振込を記録する", "振込を記録しました");
@@ -149,6 +149,25 @@ test("承認額の変更 → 振込 → 振込の取消で振込待ちに戻る"
   await act(treasurer, "取り消す", "取引を取り消しました", "取引を取り消す");
   expect(sql(`select status, approved_amount from public.expense_requests where id = '${id}'`)).toBe("approved|4000");
   expect(sql(`select count(*), sum(signed_amount) from public.accounting_transactions where expense_request_id = '${id}'`)).toBe("2|0");
+});
+
+test("承認したが振り込んでいない申請は、差し戻しと取消（削除）ができる", async () => {
+  const back = await applyExpense(member, "3000");
+  await treasurer.goto(`/treasury/expenses/${back}`);
+  await act(treasurer, "承認する", "承認しました");
+  await treasurer.getByLabel("差し戻しの理由").fill("領収書の日付を確認してください");
+  await act(treasurer, "差し戻す", "差し戻しました");
+  expect(sql(`select status, approved_amount is null from public.expense_requests where id = '${back}'`)).toBe("returned|t");
+
+  const dup = await applyExpense(member, "3100");
+  await treasurer.goto(`/treasury/expenses/${dup}`);
+  await act(treasurer, "承認する", "承認しました");
+  await treasurer.getByLabel("削除の理由").fill("二重の申請でした");
+  await act(treasurer, "削除する", "申請を削除しました");
+  await member.goto("/notifications");
+  await expect(member.getByText("承認済みの経費申請が取り消されました。理由：二重の申請でした")).toBeVisible();
+  await member.goto(`/expenses/${dup}`);
+  await expect(member.getByText("3,100")).toHaveCount(0);
 });
 
 test("自己承認：記録と通知が残り、設定で禁止できる", async () => {
@@ -305,6 +324,20 @@ test("会員：通知先の修正、権限の変更、停止と再開、退会",
   expect(sql(`select status, (select count(*) from public.bank_accounts b where b.user_id = p.id) from public.profiles p where id = '${ID.member2}'`)).toBe("withdrawn|0");
 });
 
+test("会計担当者は管理者の通知先を直せず、送れなかったメールを確かめられる", async () => {
+  await treasurer.goto("/treasury/members/00000000-0000-4000-8000-000000000004");
+  await expect(treasurer.getByText("会計担当者と管理者の通知先を直せるのは管理者だけです。")).toBeVisible();
+  await expect(treasurer.getByLabel("新しい通知先")).toHaveCount(0);
+
+  sql(`insert into public.email_outbox (to_address, template, payload, status, attempts, last_error)
+       values ('typo-addr@example.com', 'x', '{"name": "架空 花子", "title": "経費申請が差し戻されました"}', 'failed', 5, '550 <typo-addr@example.com> rejected')`);
+  await treasurer.goto("/treasury/settings");
+  await treasurer.getByRole("link", { name: "送れなかったメールを見る" }).click();
+  await expect(treasurer.getByRole("cell", { name: "架空 花子" })).toBeVisible();
+  await expect(treasurer.getByText("550 <（アドレス）> rejected")).toBeVisible();
+  expect(await treasurer.content()).not.toContain("typo-addr");
+});
+
 test("最後の管理者は、自分の権限を外せない", async () => {
   await admin.goto("/treasury/members/00000000-0000-4000-8000-000000000004");
   await admin.getByLabel("権限").selectOption("member");
@@ -319,4 +352,15 @@ test("ログアウトすると、戻っても見られない", async () => {
   await member.waitForURL("**/login");
   await member.goto("/expenses");
   await expect(member).toHaveURL(/\/login$/);
+});
+
+// 会計担当者の認証アプリを外すので、最後に行う
+test("管理者が、スマホをなくした会員の認証アプリの登録を解除する", async () => {
+  await admin.goto(`/treasury/members/${ID.treasurer}`);
+  await act(admin, "登録を解除する", "認証アプリの登録を解除しました。本人に知らせました");
+  expect(sql(`select count(*) from auth.mfa_factors where user_id = '${ID.treasurer}'`)).toBe("0");
+  expect(sql(`select count(*) from public.audit_logs where action = 'mfa.reset' and target_id = '${ID.treasurer}'`)).toBe("1");
+  await expect.poll(() => sql("select count(*) from public.email_outbox where template = 'mfa_removed'")).toBe("1");
+  await admin.goto(`/treasury/members/${ID.treasurer}`);
+  await expect(admin.getByRole("button", { name: "登録を解除する" })).toHaveCount(0);
 });

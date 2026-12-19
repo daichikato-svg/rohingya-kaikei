@@ -20,7 +20,8 @@ select pg_temp.login('t2', 'aal1');
 select is((select count(*)::int from collection_requests), 0, '対象でない人には見えない');
 
 select pg_temp.login('t1', 'aal2');
-select throws_ok($$select update_collection((select v from ctx where k = 'c'), pg_temp.cat('collection_purpose', '館林訪問'), '2026-05-10', 600, 'x', null, array[pg_temp.uid('m2')])$$, '送金報告済みの会員は対象から外せません。先に未払いに戻してください', '報告済みの会員は外せない');
+select throws_ok($$select update_collection((select v from ctx where k = 'c'), pg_temp.cat('collection_purpose', '館林訪問'), '2026-05-10', 500, 'x', null, array[pg_temp.uid('m2')])$$, '送金報告済みの会員は対象から外せません。先に未払いに戻してください', '報告済みの会員は外せない');
+select throws_ok($$select update_collection((select v from ctx where k = 'c'), pg_temp.cat('collection_purpose', '館林訪問'), '2026-05-10', 600, 'x', null, array[pg_temp.uid('m1'), pg_temp.uid('m2')])$$, '送金報告済みの会員がいるため、1人あたりの金額は変えられません', '送金報告のあとは金額を変えられない');
 select return_collection_payment(pg_temp.m('m1'), '入金なし');
 select is((select status::text from collection_members where id = pg_temp.m('m1')), 'unpaid', '未払いに戻せる');
 select confirm_collection_payment(pg_temp.m('m1')); select confirm_collection_payment(pg_temp.m('m1'));

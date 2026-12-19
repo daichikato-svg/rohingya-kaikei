@@ -12,7 +12,8 @@ import { dateTimeText } from "@/lib/format";
 import { memberStatus, roleLabel } from "@/lib/labels";
 import { isUuid } from "@/lib/paging";
 import { createClient } from "@/lib/supabase/server";
-import { changeLoginEmail, setMemberRole, setMemberStatus, setNotifyEmail } from "../actions";
+import { createAdminClient } from "@/lib/supabase/admin";
+import { changeLoginEmail, resetMemberMfa, setMemberRole, setMemberStatus, setNotifyEmail } from "../actions";
 
 export const metadata: Metadata = { title: "会員の詳細" };
 
@@ -24,6 +25,12 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
   if (!p) notFound();
   const role = p.user_roles?.role ?? "member";
   const canChangeStatus = p.status !== "withdrawn" && (role === "member" || viewer.isAdmin);
+  // 会計担当者が直せるのは一般会員の通知先だけ（DB でも確かめる）
+  const canChangeNotify = p.status !== "withdrawn" && (role === "member" || viewer.isAdmin);
+  // 管理者は、ほかの会員の認証アプリの登録を解除できる（スマホをなくしたとき）
+  const totpCount = viewer.isAdmin && id !== viewer.id && p.status !== "withdrawn"
+    ? ((await createAdminClient().auth.admin.mfa.listFactors({ userId: id })).data?.factors.filter((f) => f.status === "verified").length ?? 0)
+    : 0;
   return (
     <Page title={p.full_name} back={{ href: "/treasury/members", label: "会員" }} action={<StatusBadge status={memberStatus[p.status]} />}>
       <Split
@@ -33,7 +40,12 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
               <Details items={[["ログイン", p.login_email], ["通知先", p.notify_email ?? "ログイン用アドレスと同じ"], ["学年", p.grade ?? "—"], ["期", p.cohort ?? "—"], ["権限", roleLabel[role]], ["登録日時", dateTimeText(p.created_at)]]} />
             </Card>
             {p.status !== "withdrawn" && <BankCard userId={id} last4={p.bank_accounts?.account_last4 ?? null} />}
-            {p.status !== "withdrawn" && (
+            {p.status !== "withdrawn" && !canChangeNotify && (
+              <Card title="通知先メールを直す">
+                <Muted>会計担当者と管理者の通知先を直せるのは管理者だけです。</Muted>
+              </Card>
+            )}
+            {canChangeNotify && (
               <Card title="通知先メールを直す">
                 <Muted>通知が届かない会員の通知先を直します。元のアドレスにも変更を知らせます。</Muted>
                 <ActionForm action={setNotifyEmail} hidden={{ id }} variant="outline" submitLabel="通知先を変更する" resetOnSuccess confirm={{ title: "通知先を変更しますか？", description: "入力したアドレスに間違いがないか確認してください。" }}>
@@ -64,6 +76,12 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                 <ActionForm action={setMemberStatus} hidden={{ id, status: "withdrawn" }} variant="destructive" submitLabel="退会処理をする" confirm={{ title: `${p.full_name}さんを退会にしますか？`, description: "ログインできなくなり、口座情報を削除します。元に戻せません。会計の記録は残ります。" }} />
               )}
             </Card>
+            {totpCount > 0 && (
+              <Card title="認証アプリの登録を解除する">
+                <Muted>認証アプリを入れたスマホをなくした会員のために使います。本人確認をしてから解除してください。解除すると、次に会計管理画面を開いたときに登録し直します。本人にメールで知らせ、操作履歴に残ります。</Muted>
+                <ActionForm action={resetMemberMfa} hidden={{ id }} variant="destructive" submitLabel="登録を解除する" confirm={{ title: `${p.full_name}さんの認証アプリの登録を解除しますか？`, description: "本人確認が済んでいることを確かめてください。" }} />
+              </Card>
+            )}
             {viewer.isAdmin && p.status !== "withdrawn" && (
               <Card title="ログイン用アドレスの変更">
                 <Alert tone="warning">慶應IDが変わったときだけ使います。新しいアドレスで先にログインすると別の会員として登録されるため、変更してからログインしてもらってください。</Alert>

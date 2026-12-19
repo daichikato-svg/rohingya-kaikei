@@ -35,7 +35,9 @@ export default async function TreasuryExpensePage({ params }: { params: Promise<
   const name = names.get(e.applicant_id) ?? "不明";
   const open = e.status === "submitted" || e.status === "reviewing";
   const decided = e.status === "approved" || e.status === "paid";
-  const deletable = open || e.status === "returned" || e.status === "withdrawn";
+  // 承認したが、まだ振り込んでいない（振込額が0円の）申請は、差し戻しと削除（取消）ができる
+  const cancellable = e.status === "approved" && e.paid === 0;
+  const deletable = open || e.status === "returned" || e.status === "withdrawn" || cancellable;
   const isSelf = e.applicant_id === viewer.id;
   const remaining = (e.approved_amount ?? 0) - e.paid;
   const hidden = { id };
@@ -78,9 +80,10 @@ export default async function TreasuryExpensePage({ params }: { params: Promise<
                 </ActionForm>
               </Card>
             )}
-            {open && (
+            {(open || cancellable) && (
               <Card title="差し戻す">
-                <ActionForm action={returnExpense} hidden={hidden} variant="outline" submitLabel="差し戻す" confirm={{ title: "この申請を差し戻しますか？", description: "申請者に理由を通知します。" }}>
+                {cancellable && <Muted>承認を取り消して、申請者に修正してもらいます。</Muted>}
+                <ActionForm action={returnExpense} hidden={hidden} variant="outline" submitLabel="差し戻す" confirm={{ title: "この申請を差し戻しますか？", description: cancellable ? "承認を取り消し、申請者に理由を通知します。" : "申請者に理由を通知します。" }}>
                   <TextareaField name="reason" label="差し戻しの理由" required maxLength={500} />
                 </ActionForm>
               </Card>
@@ -105,8 +108,9 @@ export default async function TreasuryExpensePage({ params }: { params: Promise<
               </Card>
             )}
             {deletable && (
-              <Card title="申請を削除する">
-                <ActionForm action={deleteExpense} hidden={hidden} variant="destructive" submitLabel="削除する" confirm={{ title: "この申請を削除しますか？", description: "申請者の画面からも見えなくなります。削除した記録は操作履歴に残ります。" }}>
+              <Card title={cancellable ? "承認を取り消して削除する" : "申請を削除する"}>
+                {cancellable && <Muted>誤って承認した申請や、二重の申請に使います。振込を記録した申請は、先に「収支」の台帳で振込を取り消してください。</Muted>}
+                <ActionForm action={deleteExpense} hidden={hidden} variant="destructive" submitLabel="削除する" confirm={{ title: "この申請を削除しますか？", description: cancellable ? "承認を取り消し、申請者の画面からも見えなくなります。申請者には理由を通知します。削除した記録は操作履歴に残ります。" : "申請者の画面からも見えなくなります。削除した記録は操作履歴に残ります。" }}>
                   <TextareaField name="reason" label="削除の理由" required maxLength={500} />
                 </ActionForm>
               </Card>

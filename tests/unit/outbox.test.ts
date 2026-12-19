@@ -53,3 +53,11 @@ it("本番で APP_BASE_URL が未設定なら、取り出さずに送信待ち�
   expect(mocks.rpc).not.toHaveBeenCalled();
   expect(log).toHaveBeenCalledWith("outbox flush skipped:", expect.stringContaining("APP_BASE_URL"));
 });
+
+it("送信待ちがなくなったら、90日を過ぎた送信記録を消す", async () => {
+  queue = [[row("a")]];
+  await flushOutbox();
+  const names = mocks.rpc.mock.calls.map(([name]) => name);
+  expect(names.at(-1)).toBe("purge_old_emails");
+  expect(names.filter((n) => n === "purge_old_emails")).toHaveLength(1);
+});

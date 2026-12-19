@@ -1,4 +1,6 @@
 -- dev・ローカル用の架空データ（本番では実行しない）。パスワードはローカルの自動テスト専用
+-- 架空会員は Email（パスワード）で作るので、手元だけ Google 以外の登録を許す（private.handle_new_user）。クラウドには入れない
+insert into private.dev_flags (name) values ('allow_password_signup') on conflict do nothing;
 do $$
 declare
   u record;

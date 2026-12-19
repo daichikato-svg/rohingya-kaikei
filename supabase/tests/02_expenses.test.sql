@@ -42,10 +42,11 @@ select throws_ok($$select approve_expense(pg_temp.e('a'), 9000, null, 3)$$, '承
 select approve_expense(pg_temp.e('a'), 8000, '対象外を除く', 3);
 select is(pg_temp.st('a'), 'approved', '承認できる');
 select is(pg_temp.sum_exp(), 0::bigint, '承認だけでは支出にならない');
-select throws_ok($$select delete_expense(pg_temp.e('a'), 'x')$$, '削除できるのは承認前の申請だけです', '承認後は削除できない');
 
 -- 振込
 select record_expense_payment(pg_temp.e('a'), pg_temp.today(), 2, 'k1');
+select throws_ok($$select delete_expense(pg_temp.e('a'), 'x')$$, '削除できるのは、承認前の申請と、承認後にまだ振り込んでいない申請だけです', '振り込んだ申請は削除できない');
+select throws_ok($$select return_expense(pg_temp.e('a'), 'x')$$, 'この申請は差し戻しできません（振込を記録した申請は、先に台帳で振込を取り消してください）', '振り込んだ申請は差し戻せない');
 select is(pg_temp.sum_exp(), 2::bigint, '支出は実際の振込額だけ');
 select is(pg_temp.st('a'), 'approved', '一部の振込では振込待ちのまま');
 select record_expense_payment(pg_temp.e('a'), pg_temp.today(), 2, 'k1');

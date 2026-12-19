@@ -106,4 +106,8 @@ it("操作履歴のすべての種類に日本語の名前がある", () => {
   for (const limit of ["bank.save", "expense.save"]) actions.delete(limit);
   expect(actions.size).toBeGreaterThan(30);
   expect([...actions].filter((a) => !auditLabel[a])).toEqual([]);
+  // log_mfa_change は 'mfa.' || 種類 で組み立てるので、種類ごとに確かめる
+  const kinds = source.match(/p_kind not in \(([^)]*)\)/)?.[1].match(/'([a-z_]+)'/g)?.map((k) => `mfa.${k.slice(1, -1)}`) ?? [];
+  expect(kinds).toEqual(["mfa.enroll", "mfa.remove", "mfa.reset"]);
+  expect(kinds.filter((a) => !auditLabel[a])).toEqual([]);
 });

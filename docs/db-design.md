@@ -43,6 +43,11 @@
   - 認証コードの確認は、会員ごとに15分で10回まで（`note_mfa_attempt()`。ログイン中の本人が、確認の前に呼ぶ）。総当たりで aal2 にされないため。
   - アップロード用URLの発行は、会員ごとに1時間で30回まで（`note_upload_request(actor)`。サーバーだけが、権限を確かめたあとに呼ぶ）。登録しないファイルで Storage の容量を埋められないため。
 - 会計担当者が会員の通知先メールを直すとき（`set_member_notify_email`）も、アドレスの形式をDBで確認する（本人の変更と同じ規則。`private.assert_email`）。API を直接呼んで、カンマ区切りの複数の宛先などを保存できないようにするため。
+- 2026-12-19 の決定事項（`docs/requirements.md`）で、次を変えた。
+  - 退会した会員には、通知もメールも送らない（`private.notify`・`private.enqueue_mail`）。
+  - 会計担当者が直せる通知先は一般会員だけ。会計担当者と管理者の通知先は管理者が直す（`set_member_notify_email`）。
+  - 退会で権限が一般会員に戻るときは、ほかの管理者に「権限の変更」を知らせる（`set_member_status`）。
+  - 新規登録はトリガーでも Google 以外を拒否する。手元の開発とテストだけ、`supabase/seed.sql` が入れる `private.dev_flags` の `allow_password_signup` で Email を許す（`private.handle_new_user`）。
 
 ### 動作（仕様の確認が必要なもの）
 
@@ -361,6 +366,12 @@
 | `report_summary(from_month, to_month, basis)` | 会計担当者 | 期間集計。すべての画面がこれを使う |
 | `note_mfa_attempt()` | 本人 | 認証コードの確認の前に呼び、15分で10回を超えたら止める |
 | `note_upload_request(actor)` | サーバー | アップロード用URLの発行の前に呼び、1時間で30回を超えたら止める |
+| `return_expense(id, reason)` / `delete_expense(id, reason)` | 会計担当者・aal2 | 承認前に加え、承認済みで振込額が0円の申請も差し戻し・削除（取消）できる。承認の記録は外す。削除したときは申請者に理由をサイト内で知らせる（#13） |
+| `update_collection(...)` | 会計担当者・aal2 | 送金報告（または入金確認）のあとは1人あたりの金額を変えられない。内容を変えたら、すでに対象の会員全員に知らせる（#14） |
+| `purge_old_emails()` | サーバー | 送信済み・失敗・送らなかったメールの記録を90日で消す（#15） |
+| `list_failed_emails()` | 会計担当者・aal2 | 送れなかったメールの一覧。宛先は返さず、エラー文の中のアドレスも伏せる（#31） |
+| `log_mfa_change(actor, user, kind)` | サーバー | 認証アプリの登録・削除・管理者による解除を操作履歴に残し、削除と解除は本人に知らせる（#28・#12） |
+| `assert_can_reset_mfa(user)` | 管理者・aal2 | ほかの会員の認証アプリの登録を解除してよいかを確かめる。解除はこのあとサーバーが Auth の管理 API で行う（#12） |
 
 ## 集計の考え方
 
