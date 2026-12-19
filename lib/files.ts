@@ -1,6 +1,9 @@
 import "server-only";
 
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
+/** PDF は端末で縮小できないので、画像より小さい上限にする */
+export const MAX_PDF_BYTES = 2 * 1024 * 1024;
+export const PDF_TOO_LARGE = "PDF は1つ2MBまでです。大きいときは、写真で撮って添付してください";
 export const FILE_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" } as const;
 export type FileType = keyof typeof FILE_TYPES;
 
