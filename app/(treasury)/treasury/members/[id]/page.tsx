@@ -88,8 +88,9 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
             )}
             <Card title="利用状態">
               {p.status === "withdrawn" && <Muted>退会済みです。会計の記録だけが残っています。</Muted>}
-              {lastAdmin && <Muted>最後の管理者なので、利用停止・退会はできません。先に別の会員を管理者に指定してください。</Muted>}
-              {!canChangeStatus && !lastAdmin && p.status !== "withdrawn" && <Muted>会計担当者と管理者の状態を変えられるのは管理者だけです。</Muted>}
+              {/* 会計担当者には、まず「管理者だけが変えられる」ことを伝える */}
+              {lastAdmin && viewer.isAdmin && <Muted>最後の管理者なので、利用停止・退会はできません。先に別の会員を管理者に指定してください。</Muted>}
+              {!canChangeStatus && !(lastAdmin && viewer.isAdmin) && p.status !== "withdrawn" && <Muted>会計担当者と管理者の状態を変えられるのは管理者だけです。</Muted>}
               {canChangeStatus && (p.status === "active" ? (
                 <ActionForm action={setMemberStatus} hidden={{ id, status: "suspended" }} variant="outline" submitLabel="利用を停止する" confirm={{ title: `${p.full_name}さんの利用を停止しますか？`, description: "ログインできなくなります。データは残り、いつでも再開できます。本人にメールで知らせます。" }} />
               ) : (
