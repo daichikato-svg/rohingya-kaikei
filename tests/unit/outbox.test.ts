@@ -54,10 +54,20 @@ it("本番で APP_BASE_URL が未設定なら、取り出さずに送信待ち�
   expect(log).toHaveBeenCalledWith("outbox flush skipped:", expect.stringContaining("APP_BASE_URL"));
 });
 
-it("送信待ちがなくなったら、90日を過ぎた送信記録を消す", async () => {
+it("送信待ちがなくなったら、90日を過ぎた送信記録と1年を過ぎた通知を消す", async () => {
   queue = [[row("a")]];
   await flushOutbox();
   const names = mocks.rpc.mock.calls.map(([name]) => name);
-  expect(names.at(-1)).toBe("purge_old_emails");
+  expect(names.slice(-2).sort()).toEqual(["purge_old_emails", "purge_old_notifications"]);
   expect(names.filter((n) => n === "purge_old_emails")).toHaveLength(1);
+  expect(names.filter((n) => n === "purge_old_notifications")).toHaveLength(1);
+});
+
+it("片方の整理に失敗しても、もう片方は消し、元の操作は失敗させない", async () => {
+  queue = [];
+  mocks.rpc.mockImplementation(async (name: string) =>
+    name === "claim_emails" ? { data: [], error: null } : name === "purge_old_emails" ? { error: { code: "500" } } : { error: null });
+  await expect(flushOutbox()).resolves.toBeUndefined();
+  expect(mocks.rpc).toHaveBeenCalledWith("purge_old_notifications");
+  expect(log).toHaveBeenCalledWith("purge_old_emails failed: 500");
 });
