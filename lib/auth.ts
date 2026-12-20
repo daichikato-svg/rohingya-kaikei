@@ -97,8 +97,6 @@ export async function isMfaFresh(): Promise<boolean> {
   return isStampFresh((await cookies()).get(MFA_COOKIE)?.value, stampSubject(data.claims));
 }
 
-type ServerClient = Awaited<ReturnType<typeof createClient>>;
-
 /**
  * 認証コードを確かめる流れ（形の確認 → 認証アプリを探す → 回数の記録 → Auth への確認）。この順番を変えないこと。
  * 形が違うコードは、回数を使わずに、Auth にも送らずに返す。認証アプリの探し方と、見つからないときの文言は呼び出し側が決める。
