@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   getViewer: vi.fn(),
-  noteMfaAttempt: vi.fn(),
+  rpc: vi.fn(),
   logMfaChange: vi.fn(),
   challengeAndVerify: vi.fn(),
   unenroll: vi.fn(),
@@ -13,10 +13,12 @@ vi.mock("next/headers", () => ({ cookies: async () => ({ delete: mocks.cookieDel
 vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("next/server", () => ({ after: vi.fn() }));
-vi.mock("@/lib/auth", () => ({ getViewer: mocks.getViewer, noteMfaAttempt: mocks.noteMfaAttempt, logMfaChange: mocks.logMfaChange, isMfaFresh: vi.fn() }));
+// 認証コードの確認（checkTotpCode）は本物を使い、回数の記録は DB の関数（rpc）の呼び出しで確かめる
+vi.mock("@/lib/auth", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/auth")>()), getViewer: mocks.getViewer, logMfaChange: mocks.logMfaChange }));
 vi.mock("@/lib/mail/outbox", () => ({ flushOutbox: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
+    rpc: mocks.rpc,
     auth: { mfa: { listFactors: async () => ({ data: { totp: [{ id: "f1" }], all: [] } }), challengeAndVerify: mocks.challengeAndVerify, unenroll: mocks.unenroll } },
   }),
 }));
@@ -35,7 +37,7 @@ const form = (entries: Record<string, string>) => {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getViewer.mockResolvedValue({ id: "u1" });
-  mocks.noteMfaAttempt.mockResolvedValue(null);
+  mocks.rpc.mockResolvedValue({ error: null });
   mocks.challengeAndVerify.mockResolvedValue({ error: null });
   mocks.unenroll.mockResolvedValue({ error: null });
 });
@@ -56,7 +58,7 @@ describe("認証アプリの登録を外す", () => {
   });
   it.each(["", "abc", "12345"])("形式が違うコード %j では、試行回数を使わず Auth にも送らない", async (code) => {
     expect(await removeTotp(form({ code }))).toEqual({ ok: false, error: "6桁の数字を入力してください" });
-    expect(mocks.noteMfaAttempt).not.toHaveBeenCalled();
+    expect(mocks.rpc).not.toHaveBeenCalled();
     expect(mocks.challengeAndVerify).not.toHaveBeenCalled();
     expect(mocks.unenroll).not.toHaveBeenCalled();
   });
