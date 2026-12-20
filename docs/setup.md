@@ -222,6 +222,7 @@ select private.bootstrap_admin('<その人の @keio.jp アドレス>');
 
 - 画像は1枚ずつ暗号化し、まだ B2 に置いていない画像だけを送る（差分。2026-12-19 決定、#59）。Supabase の自動バックアップは画像を含まず、GitHub の Artifacts（500MB）は画像には足りないため。
 - 平文の画像はディスクに書かない（暗号化したものだけを一時ファイルに書いて送る）。
+- 送ったあとに B2 の一覧を取り直し、B2 にあることを確かめた画像を DB に記録する（`mark_images_backed_up`。#100）。記録された画像だけを、下の「古い画像を保存先から外す」で外せる。ログには「バックアップ済みとして新しく記録した画像 N 件」と出る。
 - Storage の読み書きは `scripts/storage_files.py`、B2 の読み書きは `scripts/backup-remote.sh` にまとめてある。画像の保存先を Supabase から移すときは、`storage_files.py` の3つの関数だけを直す。
 - B2 のシークレットが未設定のときは、画像の工程を飛ばしてログ（`::notice::`）に出す。DB のバックアップは止めない。
 - 保管期間（会計年度の終了後3年）を過ぎた画像は、B2 のライフサイクルの規則（上の手順5）で、置いてから約4年1か月で自動で消える。キーに削除の権限を付けないため、アプリからは消さない（2026-12-19 決定）。年に1回、B2 の画面で規則が残っていることを確かめる。
@@ -238,7 +239,7 @@ pg_restore --no-owner --no-privileges -d "<空のDBの接続文字列>" kaikei.d
 rm kaikei.dump
 ```
 
-画像は、DB を戻したあとに戻す。バケットは、先にマイグレーション（`npx supabase db push`）で作っておく。同じパスの画像は上書きするので、途中で止まってもやり直せる。復号できない（鍵が違う・書き換えられている）画像があれば、その画像は戻さずに止まる。B2 のキーは、読み取りの権限があるもの（`readFiles`）を使う。
+画像は、DB を戻したあとに戻す。バケットは、先にマイグレーション（`npx supabase db push`）で作っておく。パスを指定せずにすべて戻すと、保存先から外した古い画像（#100）も Storage に戻る（アプリでは「控えに保管中」のまま）。容量が足りなければ、外していない画像だけを指定して戻す。同じパスの画像は上書きするので、途中で止まってもやり直せる。復号できない（鍵が違う・書き換えられている）画像があれば、その画像は戻さずに止まる。B2 のキーは、読み取りの権限があるもの（`readFiles`）を使う。
 
 ```bash
 # 戻す先の Supabase と、B2 の値を指定する。パスを指定しなければすべて戻す
@@ -248,6 +249,59 @@ B2_KEY_ID=<keyID> B2_APPLICATION_KEY=<applicationKey> B2_BUCKET=<バケット名
 ```
 
 手元の空の PostgreSQL への復元では、件数と残高の一致を確認した。画像は、手元の Supabase と、B2 の代わりの手元のフォルダーで、暗号化されていること、2回目からは新しい画像だけを送ること、消したあとに戻すと同じ中身と種類になることを確認した（`npm run test:backup`）。B2 との通信そのもの（aws cli）は、B2 のバケットを作ったあとに `workflow_dispatch` で一度動かして確かめる。Supabase のプロジェクトには `auth` の表が最初からあるため、そのままでは衝突する。Supabase への復元手順は、公開前に dev で一度試して確定する。
+
+### 古い画像を保存先から外す・取り出す（#100）
+
+Supabase Storage の無料枠（1GB）に収めるため、保存先には今年度と前年度の画像だけを置く。それより古い画像は、B2 のバックアップ（暗号化済み）と、年1回写す共有 Google ドライブにだけ残す（2026-12-19 決定、2026-12-20 確定）。保管期間（年度終了後3年）は変えない。
+
+- **外す**：会計年度の初めに、管理者が設定 →「画像の整理」の「古い画像を保存先から外す」を押す。対象は、基準日（経費は利用日、送金報告は活動日、手動支出は支払日）の年度が前年度より前で、週1回のバックアップが B2 に送ったことを記録した（`mark_images_backed_up`）画像だけ。1回に500枚まで。外した画像は、申請や取引の画面で「控えに保管中」と出て、開くと案内の画面になる。操作履歴には「古い画像を保存先から外す」と件数が残る。
+- 外せる画像が0枚のままのときは、Actions の週次バックアップが動いているか（ログの「バックアップ済みとして新しく記録した画像 N 件」）を確かめる。
+
+#### 取り出し（会員や監査で、外した画像が必要になったとき）
+
+アプリからは取り出さない。age の秘密鍵を持つ管理者が、手元で B2 から取り出して復号する。
+
+1. 画像のパスを調べる。Supabase（prod）の SQL Editor で、申請・徴収・手動支出の ID から引く（例：`select 'receipts/' || storage_path from expense_receipts where request_id = '<申請の ID>';`。送金報告は `'payment-proofs/' || report_attachment_path from collection_members`、手動支出は `'manual-receipts/' || receipt_path from manual_expenses`）。
+2. 取り出す。`--to` を付けると Storage には戻さず、手元のフォルダーに復号して書く（Supabase の値は要らない）。
+
+   ```bash
+   B2_KEY_ID=<keyID> B2_APPLICATION_KEY=<applicationKey> B2_BUCKET=<バケット名> B2_ENDPOINT=https://s3.<リージョン>.backblazeb2.com \
+     scripts/restore-files.sh --to ./kaikei-restored kaikei-backup-key.txt receipts/<パス>
+   # 復号した画像には個人情報が入っている。渡し終えたら必ず消す
+   rm -rf ./kaikei-restored
+   ```
+
+   書き換えられた（復号できない）画像は書かずに止まる。`--to` を付けずに Storage に戻しても、DB では「外した」のままなのでアプリでは開けない。Storage に戻すのは、障害からの復元（上の「バックアップと復元」）のときだけにする。
+
+#### 年1回の写し（共有 Google ドライブ）
+
+B2 のアカウントか鍵を失っても古い画像が残るように、年度末に担当者が、外した画像の**暗号化ファイル（`.age`）のまま**を、共有 Gmail の Google ドライブの専用フォルダー（例：`会計局_画像の控え`）に写す（2026-12-19 決定）。
+
+1. Supabase（prod）の SQL Editor で、外した画像（まだ削除していないもの）の「年度 TAB パス」の一覧を作り、`archived.tsv` に保存する。
+
+   ```sql
+   select public.fiscal_year_of(coalesce(r.used_on, r.created_at::date)) || E'\t' || 'receipts/' || e.storage_path
+   from expense_receipts e join expense_requests r on r.id = e.request_id where e.archived_at is not null and e.purged_at is null
+   union all
+   select public.fiscal_year_of(c.activity_date) || E'\t' || 'payment-proofs/' || m.report_attachment_path
+   from collection_members m join collection_requests c on c.id = m.collection_request_id where m.attachment_archived_at is not null and m.attachment_purged_at is null
+   union all
+   select public.fiscal_year_of(x.paid_on) || E'\t' || 'manual-receipts/' || x.receipt_path
+   from manual_expenses x where x.receipt_archived_at is not null and x.receipt_purged_at is null;
+   ```
+
+2. 暗号化されたまま、年度ごとのフォルダーに取り出す（復号しない）。
+
+   ```bash
+   export AWS_ACCESS_KEY_ID=<keyID> AWS_SECRET_ACCESS_KEY=<applicationKey>
+   while IFS=$'\t' read -r year path; do
+     aws s3 cp "s3://<バケット名>/files/$path.age" "kaikei-images/$year/$path.age" --endpoint-url https://s3.<リージョン>.backblazeb2.com --only-show-errors
+   done < archived.tsv
+   ```
+
+3. `kaikei-images/<年度>` のフォルダーを、ドライブの専用フォルダーにアップロードする（すでにある年度は、足りないファイルだけを足す）。手元の `kaikei-images` と `archived.tsv` は消す。
+4. **復号の鍵（age の秘密鍵）はドライブに置かない。** 鍵はパスワード管理アプリで保管する（#17）。ドライブのファイルを開くときも、上の「取り出し」と同じく `scripts/age.sh -d -i <秘密鍵>` で復号する。
+5. 保管期間を過ぎた年度（年度終了後3年。例：2026年度の画像は 2030年3月末まで）のフォルダーは、ドライブからも消す（ゴミ箱も空にする）。アプリの「画像の整理」で保管期間を過ぎた画像を削除するのと同じ時期に行う。
 
 ### 認証アプリを失くした
 
