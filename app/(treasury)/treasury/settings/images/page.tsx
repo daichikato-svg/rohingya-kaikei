@@ -31,7 +31,7 @@ export default async function ImagesPage() {
       </Card>
       <Card title="古い画像を保存先から外す">
         <Muted>外せる画像 {archivable.length}枚（前年度より前、バックアップ済み）</Muted>
-        <Muted>保存先の容量を空けるため、今年度と前年度より前の画像を保存先から外し、バックアップ（Backblaze B2、暗号化済み）にだけ残します。バックアップに送ったことを確かめた画像だけが対象です。外した画像はアプリから開けなくなり、「控えに保管中」と表示されます。必要なときは、管理者がバックアップから取り出します。申請の内容と会計の記録は残ります。一度に表示・実行できるのは500枚までです。</Muted>
+        <Muted>保存先の容量を空けるため、前年度より前の画像（利用日・活動日・支払日で判定。今年度と前年度の画像は残します）を保存先から外し、バックアップ（Backblaze B2、暗号化済み）にだけ残します。バックアップに送ったことを確かめた画像だけが対象です。外した画像はアプリから開けなくなり、「控えに保管中」と表示されます。必要なときは、管理者がバックアップから取り出します。申請の内容と会計の記録は残ります。一度に表示・実行できるのは500枚までです。</Muted>
         <DataTable rows={archivable} rowKey={(r) => r.path} empty="保存先から外せる画像はありません" columns={[{ label: "種類", cell: (r) => r.label }, { label: "利用日・活動日", cell: (r) => dateText(r.base_date) }]} />
         {archivable.length > 0 && <ActionForm action={archiveImages} variant="outline" submitLabel={`${archivable.length}枚を保存先から外す`} confirm={{ title: "画像を保存先から外しますか？", description: "外した画像はアプリから開けなくなります。バックアップからの取り出しは管理者の作業になります。", label: "保存先から外す" }} />}
       </Card>
