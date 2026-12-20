@@ -1,27 +1,14 @@
 import "server-only";
+import { must, mustCount } from "@/lib/query-result";
 import { createClient } from "@/lib/supabase/server";
 import type { Enums } from "@/lib/supabase/database.types";
 
-/** 読み込みの失敗を「0件」と取り違えないように、エラーは必ず例外にする */
-export function must<T>(result: { data: T; error: { code?: string } | null }): NonNullable<T> {
-  if (result.error) throw new Error(`query failed: ${result.error.code}`);
-  return result.data as NonNullable<T>;
-}
-
-/**
- * 1行だけ読む（maybeSingle の結果）。行がないときは null を返し、読み込みの失敗は例外にする。
- * 失敗を「見つからない」「未登録」と取り違えて表示しないため
- */
-export function maybe<R extends { data: unknown; error: { code?: string } | null }>(result: R): R["data"] | null {
-  if (result.error) throw new Error(`query failed: ${result.error.code}`);
-  return result.data;
-}
+// 読み込み結果のエラー処理は lib/query-result.ts（Supabase のクライアントに依存しない）。画面からはここ経由でも使える
+export { must, maybe, mustCount } from "@/lib/query-result";
 
 export async function getUnreadCount() {
   const supabase = await createClient();
-  const { count, error } = await supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null);
-  if (error) throw new Error("query failed");
-  return count ?? 0;
+  return mustCount(await supabase.from("notifications").select("id", { count: "exact", head: true }).is("read_at", null));
 }
 
 /** 選択肢に使う区分。current は、無効になった後も編集画面で選べるようにする */

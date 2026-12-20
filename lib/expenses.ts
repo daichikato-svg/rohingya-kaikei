@@ -1,5 +1,5 @@
 import "server-only";
-import { must } from "@/lib/queries";
+import { maybe, must } from "@/lib/query-result";
 import { createClient } from "@/lib/supabase/server";
 
 export type Snapshot = {
@@ -15,8 +15,7 @@ export type Snapshot = {
 /** 申請の詳細一式。見える範囲は RLS が決める */
 export async function getExpenseDetail(id: string) {
   const supabase = await createClient();
-  const { data: e, error } = await supabase.from("expense_requests").select("*, categories(name)").eq("id", id).is("deleted_at", null).maybeSingle();
-  if (error) throw new Error(`query failed: ${error.code}`);
+  const e = maybe(await supabase.from("expense_requests").select("*, categories(name)").eq("id", id).is("deleted_at", null).maybeSingle());
   if (!e) return null;
   const [receipts, events, revisions, payments, totals] = await Promise.all([
     supabase.from("expense_receipts").select("id, original_name, mime_type, removed_at, purged_at").eq("request_id", id).order("created_at"),
