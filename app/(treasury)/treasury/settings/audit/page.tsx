@@ -8,9 +8,9 @@ import { Page } from "@/components/ui/layout";
 import { requireAdmin } from "@/lib/auth";
 import { dateTimeText } from "@/lib/format";
 import { auditLabel, auditTable, auditTargetHref } from "@/lib/labels";
-import { PAGE_SIZE, pageRange, parsePage } from "@/lib/paging";
+import { pageRange, pageRows, parsePage } from "@/lib/paging";
 import { must } from "@/lib/queries";
-import { readSearch, toQuery, type Search } from "@/lib/search";
+import { likeText, readSearch, toQuery, type Search } from "@/lib/search";
 import { createClient } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/database.types";
 import styles from "./page.module.css";
@@ -26,11 +26,11 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
   const supabase = await createClient();
   let query = supabase.from("audit_logs").select(q.name ? "*, actor:profiles!inner(full_name)" : "*, actor:profiles(full_name)");
   if (q.action && q.action in auditLabel) query = query.eq("action", q.action);
-  if (q.name) query = query.ilike("actor.full_name", `%${q.name.replace(/[\\%_]/g, "\\$&")}%`);
+  if (q.name) query = query.ilike("actor.full_name", likeText(q.name));
   if (isDate(q.from)) query = query.gte("created_at", `${q.from}T00:00:00+09:00`);
   if (isDate(q.to)) query = query.lte("created_at", `${q.to}T23:59:59.999+09:00`);
   const filtered = ["action", "name", "from", "to"].some((k) => q[k]);
-  const all = must(await query.order("id", { ascending: false }).range(...pageRange(page)));
+  const { rows, hasNext } = pageRows(must(await query.order("id", { ascending: false }).range(...pageRange(page))));
   return (
     <Page title="操作履歴" back={{ href: "/treasury/settings", label: "設定" }}>
       <Filter active={filtered} clearHref="/treasury/settings/audit">
@@ -40,7 +40,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
         <FilterItem label="終了日"><Input type="date" name="to" defaultValue={q.to} /></FilterItem>
       </Filter>
       <Card>
-        <DataTable rows={all.slice(0, PAGE_SIZE)} rowKey={(r) => String(r.id)} empty={filtered ? "条件に合う操作履歴はありません" : "操作履歴はまだありません"} columns={[
+        <DataTable rows={rows} rowKey={(r) => String(r.id)} empty={filtered ? "条件に合う操作履歴はありません" : "操作履歴はまだありません"} columns={[
           { label: "日時", cell: (r) => dateTimeText(r.created_at) },
           { label: "操作者", cell: (r) => r.actor?.full_name ?? "システム" },
           { label: "操作", cell: (r) => auditLabel[r.action] ?? r.action },
@@ -49,7 +49,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
           { label: "変更後", cell: (r) => <span className={styles.values}>{values(r.after)}</span> },
         ]} />
       </Card>
-      <Pager page={page} hasNext={all.length > PAGE_SIZE} href={(p) => toQuery({ ...q, page: String(p) })} />
+      <Pager page={page} hasNext={hasNext} href={(p) => toQuery({ ...q, page: String(p) })} />
     </Page>
   );
 }

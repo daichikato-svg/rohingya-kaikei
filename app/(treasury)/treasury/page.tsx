@@ -1,45 +1,50 @@
 import type { Metadata } from "next";
+import { AdminShortageAlert } from "@/components/admin/admin-shortage-alert";
 import { Badge, StatusBadge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Empty, List, ListLink, Stat } from "@/components/ui/data";
 import { Grid, Muted, Page } from "@/components/ui/layout";
+import { countActiveAdmins } from "@/lib/admins";
 import { requireTreasurer } from "@/lib/auth";
-import { dateText, dateTimeText, monthText, todayJst, yenText } from "@/lib/format";
+import { dateText, dateTimeText, fiscalYearText, todayJst, yenText } from "@/lib/format";
 import { expenseStatus } from "@/lib/labels";
-import { must } from "@/lib/queries";
+import { must, mustCount } from "@/lib/queries";
 import { getFiscalYear, getReportSummary } from "@/lib/reports";
 import { createClient } from "@/lib/supabase/server";
 
 export const metadata: Metadata = { title: "会計管理" };
 
 export default async function TreasuryHome() {
-  await requireTreasurer();
+  const viewer = await requireTreasurer();
   const supabase = await createClient();
   const fy = await getFiscalYear(todayJst());
   const countExpenses = (...status: ("submitted" | "reviewing" | "approved")[]) => supabase.from("expense_requests").select("id", { count: "exact", head: true }).in("status", status).is("deleted_at", null);
-  const [summary, waiting, approved, stats, expenses, notices] = await Promise.all([
+  const [summary, waiting, approved, stats, expenses, notices, admins] = await Promise.all([
     getReportSummary(fy.from, fy.to, "cash"),
     countExpenses("submitted", "reviewing"),
     countExpenses("approved"),
     supabase.rpc("collection_stats"),
     supabase.from("expense_requests").select("id, used_on, requested_amount, status, applicant:profiles!expense_requests_applicant_id_fkey(full_name), categories(name)").is("deleted_at", null).not("status", "in", "(draft,withdrawn)").order("last_submitted_at", { ascending: false }).order("id").limit(5),
     supabase.from("notices").select("id, title, created_at").eq("importance", "important").order("created_at", { ascending: false }).limit(3),
+    countActiveAdmins(),
   ]);
-  if (waiting.error || approved.error) throw new Error("query failed");
+  const waitingCount = mustCount(waiting);
+  const approvedCount = mustCount(approved);
   const collections = must(stats);
   const sum = (key: "unpaid_count" | "reported_count") => collections.reduce((s, c) => s + c[key], 0);
   const important = must(notices);
   const recent = must(expenses);
   return (
     <Page title="概要">
-      <Muted>{fy.year}年度（{monthText(fy.from)}〜{monthText(fy.to)}）・現金収支ベース</Muted>
+      <AdminShortageAlert count={admins} viewerIsAdmin={viewer.isAdmin} />
+      <Muted>{fiscalYearText(fy.year, fy.from, fy.to)}・現金収支ベース</Muted>
       <Grid cols={4}>
         <Stat label="収入総額" value={yenText(summary.income_total)} />
         <Stat label="支出総額" value={yenText(summary.expense_total)} />
         <Stat label="収支差額" value={yenText(summary.net)} tone={summary.net < 0 ? "danger" : undefined} />
         <Stat label="現在の残高" value={yenText(summary.closing_balance)} note={summary.opening_registered ? `期首残高 ${yenText(summary.opening_balance)}` : "この年度の期首残高は未登録"} />
-        <Stat label="確認待ち・確認中の申請" value={`${waiting.count}件`} href="/treasury/expenses?status=open" tone={waiting.count ? "warning" : undefined} />
-        <Stat label="承認済み・振込待ち" value={`${approved.count}件`} href="/treasury/expenses?status=approved" tone={approved.count ? "warning" : undefined} />
+        <Stat label="確認待ち・確認中の申請" value={`${waitingCount}件`} href="/treasury/expenses?status=open" tone={waitingCount ? "warning" : undefined} />
+        <Stat label="承認済み・振込待ち" value={`${approvedCount}件`} href="/treasury/expenses?status=approved" tone={approvedCount ? "warning" : undefined} />
         <Stat label="未払いの徴収" value={`${sum("unpaid_count")}件`} href="/treasury/collections" />
         <Stat label="送金報告済み・未確認" value={`${sum("reported_count")}件`} href="/treasury/collections" tone={sum("reported_count") ? "warning" : undefined} />
       </Grid>

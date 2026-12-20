@@ -10,7 +10,7 @@ import { DateField, SelectField, TextareaField, TextField, YenField } from "@/co
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Alert } from "@/components/ui/data";
-import { shownMessage, ShownError } from "@/lib/shown-error";
+import { NETWORK_ERROR, shownMessage, ShownError } from "@/lib/shown-error";
 import { uploadFile } from "@/lib/upload-client";
 import { removeReceipt, saveExpense, submitExpense } from "./actions";
 import styles from "./expense-form.module.css";
@@ -112,7 +112,7 @@ export function ExpenseForm({ types, initial, today, deadlineMonths, hasBank }: 
         if (result.ok) setReceipts((r) => r.filter((x) => x.id !== id));
         else toast.error(result.error);
       } catch {
-        toast.error("通信に失敗しました。電波の良い場所でもう一度お試しください");
+        toast.error(NETWORK_ERROR);
       }
     });
   }

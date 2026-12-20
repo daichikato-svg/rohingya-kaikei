@@ -3,11 +3,11 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { toUserError, UserError } from "@/lib/action";
+import { adminRpc, UserError } from "@/lib/action";
 import { getViewer, isMfaFresh, type Viewer } from "@/lib/auth";
-import { FILE_TYPES, MAX_FILE_BYTES, safeFileName, sniffType, type FileType } from "@/lib/files";
+import { FILE_TYPES, MAX_FILE_BYTES, MAX_PDF_BYTES, PDF_TOO_LARGE, safeFileName, sniffType, type FileType } from "@/lib/files";
 import { logUnexpected } from "@/lib/log";
-import { createAdminClient } from "@/lib/supabase/admin";
+import { createAdminClient, type AdminClient } from "@/lib/supabase/admin";
 
 const kind = z.enum(["receipt", "proof", "manual"]);
 const buckets = { receipt: "receipts", proof: "payment-proofs", manual: "manual-receipts" } as const;
@@ -40,7 +40,7 @@ const requestSchema = z.object({
   targetId: z.uuid(),
   type: z.enum(Object.keys(FILE_TYPES) as [FileType, ...FileType[]], "画像（JPEG・PNG・WebP）か PDF を選んでください"),
   size: z.number().int().min(1).max(MAX_FILE_BYTES, "ファイルは1つ5MBまでです"),
-});
+}).refine((v) => v.type !== "application/pdf" || v.size <= MAX_PDF_BYTES, PDF_TOO_LARGE);
 
 /** 本人の申請・徴収であることを確認してから、1回だけ使えるアップロード用URLを発行する */
 export async function requestUpload(input: z.input<typeof requestSchema>): Promise<{ ok: true; url: string; path: string } | Fail> {
@@ -50,16 +50,10 @@ export async function requestUpload(input: z.input<typeof requestSchema>): Promi
     const { kind: k, targetId, type } = parsed.data;
     const viewer = await currentViewer(k);
     const db = createAdminClient();
-    if (k === "receipt") {
-      const { error } = await db.rpc("can_add_receipt", { p_actor: viewer.id, p_request: targetId });
-      if (error) throw toUserError("can_add_receipt", error);
-    } else if (k === "proof") {
-      const { error } = await db.rpc("can_attach_proof", { p_actor: viewer.id, p_id: targetId });
-      if (error) throw toUserError("can_attach_proof", error);
-    }
+    if (k === "receipt") await adminRpc("can_add_receipt", { p_actor: viewer.id, p_request: targetId }, db);
+    else if (k === "proof") await adminRpc("can_attach_proof", { p_actor: viewer.id, p_id: targetId }, db);
     // 登録しないファイルで容量を埋められないよう、発行の回数を会員ごとに数える（権限を確かめたあと）
-    const limit = await db.rpc("note_upload_request", { p_actor: viewer.id });
-    if (limit.error) throw toUserError("note_upload_request", limit.error);
+    await adminRpc("note_upload_request", { p_actor: viewer.id }, db);
     const path = `${prefix(k, viewer, targetId)}${randomUUID()}.${FILE_TYPES[type]}`;
     const { data, error } = await db.storage.from(buckets[k]).createSignedUploadUrl(path);
     if (error) throw error;
@@ -104,18 +98,17 @@ export async function completeUpload(input: z.input<typeof completeSchema>): Pro
       const type = sniffType(bytes);
       if (!type || !path.endsWith(`.${FILE_TYPES[type]}`)) throw new UserError("画像（JPEG・PNG・WebP）か PDF を選んでください");
       if (bytes.length > MAX_FILE_BYTES) throw new UserError("ファイルは1つ5MBまでです");
+      if (type === "application/pdf" && bytes.length > MAX_PDF_BYTES) throw new UserError(PDF_TOO_LARGE);
       if (k === "receipt") {
         const fileName = safeFileName(name, type);
-        const r = await db.rpc("register_receipt", { p_actor: viewer.id, p_request: targetId, p_path: path, p_mime: type, p_size: bytes.length, p_name: fileName });
-        if (r.error) throw toUserError("register_receipt", r.error);
-        receipt = { id: r.data, name: fileName };
+        const id = await adminRpc("register_receipt", { p_actor: viewer.id, p_request: targetId, p_path: path, p_mime: type, p_size: bytes.length, p_name: fileName }, db);
+        receipt = { id, name: fileName };
       } else if (k === "proof") {
-        const r = await db.rpc("register_proof", { p_actor: viewer.id, p_id: targetId, p_path: path });
-        if (r.error) throw toUserError("register_proof", r.error);
-        if (r.data) await bucket.remove([r.data]);
+        // 差し替えたときは、前の証明書のパスが返る
+        const replaced = await adminRpc("register_proof", { p_actor: viewer.id, p_id: targetId, p_path: path }, db);
+        if (replaced) await bucket.remove([replaced]);
       } else {
-        const r = await db.rpc("register_manual_receipt", { p_actor: viewer.id, p_id: targetId, p_path: path });
-        if (r.error) throw toUserError("register_manual_receipt", r.error);
+        await adminRpc("register_manual_receipt", { p_actor: viewer.id, p_id: targetId, p_path: path }, db);
       }
     } catch (e) {
       // 登録済みのパスをもう一度送られたときに、既存のファイルを消さないようにする
@@ -129,7 +122,8 @@ export async function completeUpload(input: z.input<typeof completeSchema>): Pro
   }
 }
 
-async function isRegistered(db: ReturnType<typeof createAdminClient>, k: Kind, path: string) {
+async function isRegistered(db: AdminClient, k: Kind, path: string) {
+  // 確かめられないときは登録済みとみなし、ファイルを消さない（adminRpc は使わない）
   const { data, error } = await db.rpc("is_registered_file", { p_kind: k, p_path: path });
   return error ? true : data;
 }

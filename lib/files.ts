@@ -1,6 +1,9 @@
 import "server-only";
 
 export const MAX_FILE_BYTES = 5 * 1024 * 1024;
+/** PDF は端末で縮小できないので、画像より小さい上限にする */
+export const MAX_PDF_BYTES = 2 * 1024 * 1024;
+export const PDF_TOO_LARGE = "PDF は1つ2MBまでです。大きいときは、写真で撮って添付してください";
 export const FILE_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" } as const;
 export type FileType = keyof typeof FILE_TYPES;
 
@@ -23,4 +26,25 @@ export function safeFileName(name: string, type: FileType) {
     .trim()
     .slice(0, 80);
   return `${base || "file"}.${FILE_TYPES[type]}`;
+}
+
+type StorageRemover = { from(bucket: string): { remove(paths: string[]): Promise<{ error: unknown }> } };
+
+/**
+ * ファイルをバケットごとに分けて消す。バケットを1つ消し終えるたびに afterBucket を呼び、その戻り値を数える。
+ * 削除に失敗したらそこで止め、それまでの件数と failed: true を返す（あとの処理は呼び出し側で決める）
+ */
+export async function removeByBucket(
+  storage: StorageRemover,
+  targets: { bucket: string; path: string }[],
+  afterBucket: (paths: string[]) => Promise<number> | number,
+): Promise<{ count: number; failed: boolean }> {
+  let count = 0;
+  for (const bucket of new Set(targets.map((t) => t.bucket))) {
+    const paths = targets.filter((t) => t.bucket === bucket).map((t) => t.path);
+    const { error } = await storage.from(bucket).remove(paths);
+    if (error) return { count, failed: true };
+    count += await afterBucket(paths);
+  }
+  return { count, failed: false };
 }

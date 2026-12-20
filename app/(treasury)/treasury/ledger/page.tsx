@@ -9,10 +9,10 @@ import { Filter, FilterItem } from "@/components/ui/filter";
 import { Input, Select } from "@/components/ui/input";
 import { Grid, Muted, Page, Row } from "@/components/ui/layout";
 import { requireTreasurer } from "@/lib/auth";
-import { addMonths, dateText, isMonth, monthText, todayJst, yenText } from "@/lib/format";
+import { dateText, fiscalYearText, isMonth, monthRange, todayJst, yenText } from "@/lib/format";
 import { sourceLabel } from "@/lib/labels";
 import { getReversedIds, TXN_COLUMNS, txnTitle } from "@/lib/ledger";
-import { PAGE_SIZE, pageRange, parsePage } from "@/lib/paging";
+import { pageRange, pageRows, parsePage } from "@/lib/paging";
 import { must } from "@/lib/queries";
 import { getFiscalYear, getReportSummary, getYearly } from "@/lib/reports";
 import { readSearch, toQuery, type Search } from "@/lib/search";
@@ -27,20 +27,22 @@ export default async function LedgerPage({ searchParams }: { searchParams: Searc
   const supabase = await createClient();
   let query = supabase.from("accounting_transactions").select(TXN_COLUMNS);
   if (q.direction === "income" || q.direction === "expense") query = query.eq("direction", q.direction);
-  if (isMonth(q.month)) query = query.gte("txn_date", `${q.month}-01`).lt("txn_date", `${addMonths(q.month, 1)}-01`);
+  if (isMonth(q.month)) {
+    const [from, to] = monthRange(q.month);
+    query = query.gte("txn_date", from).lt("txn_date", to);
+  }
   const fy = await getFiscalYear(todayJst());
   const [result, summary, yearly] = await Promise.all([
     query.order("txn_date", { ascending: false }).order("created_at", { ascending: false }).order("id").range(...pageRange(page)),
     getReportSummary(fy.from, fy.to, "cash"),
     getYearly(fy.year, 5, "cash"),
   ]);
-  const all = must(result);
-  const rows = all.slice(0, PAGE_SIZE);
+  const { rows, hasNext } = pageRows(must(result));
   const reversed = await getReversedIds(supabase, rows.map((r) => r.id));
   const filtered = !!(q.direction || q.month);
   return (
     <Page title="収支" action={<Row><Button asChild><Link href="/treasury/ledger/new?type=income">収入を登録</Link></Button><Button asChild variant="outline"><Link href="/treasury/ledger/new?type=expense">支出を登録</Link></Button></Row>}>
-      <Muted>{fy.year}年度（{monthText(fy.from)}〜{monthText(fy.to)}）・現金収支ベース</Muted>
+      <Muted>{fiscalYearText(fy.year, fy.from, fy.to)}・現金収支ベース</Muted>
       <Grid cols={4}>
         <Stat label="期首残高" value={yenText(summary.opening_balance)} note={summary.opening_registered ? undefined : "未登録（設定から登録）"} href={summary.opening_registered ? undefined : "/treasury/settings"} />
         <Stat label="収入総額" value={yenText(summary.income_total)} />
@@ -63,7 +65,7 @@ export default async function LedgerPage({ searchParams }: { searchParams: Searc
           { label: "支出", numeric: true, cell: (r) => (r.direction === "expense" ? yenText(r.signed_amount) : null) },
         ]} />
       </Card>
-      <Pager page={page} hasNext={all.length > PAGE_SIZE} href={(p) => toQuery({ ...q, page: String(p) })} />
+      <Pager page={page} hasNext={hasNext} href={(p) => toQuery({ ...q, page: String(p) })} />
       <ReportCharts summary={summary} yearly={yearly} />
     </Page>
   );

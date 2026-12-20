@@ -7,6 +7,7 @@ import { StatusBadge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Alert, Details } from "@/components/ui/data";
 import { Muted, Page, Split } from "@/components/ui/layout";
+import { countActiveAdmins, isAdminShortage, isLastAdmin } from "@/lib/admins";
 import { requireTreasurer } from "@/lib/auth";
 import { dateTimeText } from "@/lib/format";
 import { memberStatus, roleLabel } from "@/lib/labels";
@@ -23,10 +24,19 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
   const viewer = await requireTreasurer();
   const { id } = await params;
   if (!isUuid(id)) notFound();
-  const p = maybe(await (await createClient()).from("profiles").select("*, user_roles!user_roles_user_id_fkey(role), bank_accounts(account_last4)").eq("id", id).maybeSingle());
+  const supabase = await createClient();
+  const [found, admins] = await Promise.all([
+    supabase.from("profiles").select("*, user_roles!user_roles_user_id_fkey(role), bank_accounts(account_last4)").eq("id", id).maybeSingle(),
+    countActiveAdmins(),
+  ]);
+  const p = maybe(found);
   if (!p) notFound();
   const role = p.user_roles?.role ?? "member";
-  const canChangeStatus = p.status !== "withdrawn" && (role === "member" || viewer.isAdmin);
+  // 最後の管理者は、権限を下げることも、停止・退会させることもできない（DB 関数でも止める）
+  const lastAdmin = isLastAdmin({ role, status: p.status }, admins);
+  const canChangeStatus = p.status !== "withdrawn" && (role === "member" || viewer.isAdmin) && !lastAdmin;
+  // 管理者が足りないときは、利用中の会員を1回の操作で管理者にできるようにする
+  const suggestAdmin = viewer.isAdmin && p.status === "active" && role !== "admin" && isAdminShortage(admins);
   // 会計担当者が直せるのは一般会員の通知先だけ（DB でも確かめる）
   const canChangeNotify = p.status !== "withdrawn" && (role === "member" || viewer.isAdmin);
   // 管理者は、ほかの会員の認証アプリの登録を解除できる（スマホをなくしたとき）
@@ -60,14 +70,27 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
           <>
             {viewer.isAdmin && p.status === "active" && (
               <Card title="権限">
-                <ActionForm key={role} action={setMemberRole} hidden={{ id }} submitLabel="権限を変更する" confirm={{ title: `${p.full_name}さんの権限を変更しますか？`, description: "本人と管理者に通知します。" }}>
-                  <SelectField name="role" label="権限" required defaultValue={role} options={Object.entries(roleLabel).map(([value, label]) => ({ value, label }))} />
-                </ActionForm>
+                <Muted>管理者は、会計担当者の機能に加えて、権限の変更や認証アプリの登録の解除ができます。何人でも指定でき、2人以上を勧めます。</Muted>
+                {suggestAdmin && (
+                  <>
+                    <Alert tone="warning">管理者が足りません。認証アプリをなくしたときに復旧できるよう、2人以上にしてください。</Alert>
+                    <ActionForm action={setMemberRole} hidden={{ id, role: "admin" }} submitLabel="管理者に指定する" confirm={{ title: `${p.full_name}さんを管理者に指定しますか？`, description: "会計担当者の機能に加えて、権限の変更や認証アプリの登録の解除ができるようになります。本人は次に会計管理画面を開いたときに認証アプリを登録します。本人と管理者に通知します。" }} />
+                  </>
+                )}
+                {lastAdmin ? (
+                  <Muted>最後の管理者なので、権限を変えられません。先に別の会員を管理者に指定してください。</Muted>
+                ) : (
+                  <ActionForm key={role} action={setMemberRole} hidden={{ id }} variant={suggestAdmin ? "outline" : "primary"} submitLabel="権限を変更する" confirm={{ title: `${p.full_name}さんの権限を変更しますか？`, description: "本人と管理者に通知します。" }}>
+                    <SelectField name="role" label="権限" required defaultValue={role} options={Object.entries(roleLabel).map(([value, label]) => ({ value, label }))} />
+                  </ActionForm>
+                )}
               </Card>
             )}
             <Card title="利用状態">
               {p.status === "withdrawn" && <Muted>退会済みです。会計の記録だけが残っています。</Muted>}
-              {!canChangeStatus && p.status !== "withdrawn" && <Muted>会計担当者と管理者の状態を変えられるのは管理者だけです。</Muted>}
+              {/* 会計担当者には、まず「管理者だけが変えられる」ことを伝える */}
+              {lastAdmin && viewer.isAdmin && <Muted>最後の管理者なので、利用停止・退会はできません。先に別の会員を管理者に指定してください。</Muted>}
+              {!canChangeStatus && !(lastAdmin && viewer.isAdmin) && p.status !== "withdrawn" && <Muted>会計担当者と管理者の状態を変えられるのは管理者だけです。</Muted>}
               {canChangeStatus && (p.status === "active" ? (
                 <ActionForm action={setMemberStatus} hidden={{ id, status: "suspended" }} variant="outline" submitLabel="利用を停止する" confirm={{ title: `${p.full_name}さんの利用を停止しますか？`, description: "ログインできなくなります。データは残り、いつでも再開できます。本人にメールで知らせます。" }} />
               ) : (
