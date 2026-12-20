@@ -6,6 +6,8 @@
   list                               : 画像の一覧（bucket/path TAB 大きさ）を標準出力に書く
   backup <公開鍵> <bucket/path> <出力> : 画像を読み、age で暗号化して <出力> に書く（成功したときだけ）
   restore <秘密鍵> <入力> <bucket/path>: <入力> を age で復号し、Storage に書く（復号できたときだけ）
+  mark-backed-up                     : 標準入力の bucket/path（1行に1つ）を、B2 に送ったと DB に記録する（#100）。
+                                       新しく記録した件数を標準出力に書く
 
 平文の画像はディスクに書かない（メモリの中だけで暗号化・復号する）。途中で失敗したら何も書かない。
 環境変数 SUPABASE_URL と SUPABASE_SECRET_KEY が必要。
@@ -98,6 +100,35 @@ def write_object(key: str, data: bytes) -> None:
     _request("POST", f"object/{bucket}/{urllib.parse.quote(path)}", data, {"Content-Type": mimetype, "x-upsert": "true"})
 
 
+# ---- DB への記録（バックアップ済みの印。#100） -------------------------------------------------
+
+def _rpc(name: str, args: dict) -> object:
+    key = os.environ.get("SUPABASE_SECRET_KEY", "")
+    base = os.environ.get("SUPABASE_URL", "")
+    if not key or not base:
+        fail("SUPABASE_URL と SUPABASE_SECRET_KEY を指定してください")
+    req = urllib.request.Request(base.rstrip("/") + "/rest/v1/rpc/" + name, data=json.dumps(args).encode(), method="POST",
+                                 headers={"apikey": key, "Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as res:
+            return json.loads(res.read() or b"null")
+    except urllib.error.HTTPError as e:
+        # 応答の本文や鍵は出さない
+        fail(f"DB 関数 {name} の呼び出しに失敗しました（{e.code}）")
+    except urllib.error.URLError as e:
+        fail(f"DB に接続できません: {e.reason}")
+
+
+def mark_backed_up(keys: list[str]) -> int:
+    """B2 に置いたことを確かめた画像に、DB でバックアップ済みの印を付ける。新しく印を付けた件数を返す"""
+    for key in keys:
+        split_key(key)
+    count = 0
+    for i in range(0, len(keys), 500):
+        count += int(_rpc("mark_images_backed_up", {"p_paths": keys[i:i + 500]}) or 0)
+    return count
+
+
 # ---- 暗号化と復号 -------------------------------------------------------------------------
 
 def age(args: list[str], data: bytes) -> bytes:
@@ -131,8 +162,10 @@ def main(argv: list[str]) -> None:
         split_key(key)
         with open(src, "rb") as f:
             write_object(key, age(["-d", "-i", identity], f.read()))
+    elif argv == ["mark-backed-up"]:
+        print(mark_backed_up([line.strip() for line in sys.stdin if line.strip()]))
     else:
-        fail("使い方: storage_files.py list | backup <公開鍵> <bucket/path> <出力> | restore <秘密鍵> <入力> <bucket/path>")
+        fail("使い方: storage_files.py list | backup <公開鍵> <bucket/path> <出力> | restore <秘密鍵> <入力> <bucket/path> | mark-backed-up")
 
 
 if __name__ == "__main__":
