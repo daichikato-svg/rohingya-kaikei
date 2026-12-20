@@ -225,17 +225,23 @@ isOneToOne: false
                   ]
                 },"email_outbox": {
                   Row: {
-                    "attempts": number,"claimed_at": string | null,"created_at": string,"id": string,"last_error": string | null,"payload": NonNullable<Json>,"sent_at": string | null,"status": string,"template": string,"to_address": string
+                    "attempts": number,"claimed_at": string | null,"created_at": string,"id": string,"last_error": string | null,"payload": NonNullable<Json>,"sent_at": string | null,"status": string,"template": string,"to_address": string,"user_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "attempts"?: number,"claimed_at"?: string | null,"created_at"?: string,"id"?: string,"last_error"?: string | null,"payload"?: NonNullable<Json>,"sent_at"?: string | null,"status"?: string,"template": string,"to_address": string
+                    "attempts"?: number,"claimed_at"?: string | null,"created_at"?: string,"id"?: string,"last_error"?: string | null,"payload"?: NonNullable<Json>,"sent_at"?: string | null,"status"?: string,"template": string,"to_address": string,"user_id"?: string | null
                   }
                   Update: {
-                    "attempts"?: number,"claimed_at"?: string | null,"created_at"?: string,"id"?: string,"last_error"?: string | null,"payload"?: NonNullable<Json>,"sent_at"?: string | null,"status"?: string,"template"?: string,"to_address"?: string
+                    "attempts"?: number,"claimed_at"?: string | null,"created_at"?: string,"id"?: string,"last_error"?: string | null,"payload"?: NonNullable<Json>,"sent_at"?: string | null,"status"?: string,"template"?: string,"to_address"?: string,"user_id"?: string | null
                   }
                   Relationships: [
-                    
+                    {
+      foreignKeyName: "email_outbox_user_id_fkey"
+      columns: ["user_id"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
                   ]
                 },"expense_payments": {
                   Row: {
@@ -603,7 +609,8 @@ isOneToOne: true
 "sent_at": string | null,
 "status": string,
 "template": string,
-"to_address": string
+"to_address": string,
+"user_id": string | null
             }[]
                           SetofOptions: {
         from: "*"
@@ -699,7 +706,7 @@ isOneToOne: true
                            },
 "list_failed_emails":
 { Args: Record<PropertyKey, never>; Returns: {
-              "attempts": number,"created_at": string,"id": string,"last_error": string,"member_name": string,"title": string
+              "attempts": number,"created_at": string,"id": string,"last_error": string,"member_name": string,"title": string,"user_id": string
             }[]
                            },
 "list_unregistered_files":
@@ -729,6 +736,9 @@ isOneToOne: true
 { Args: { "p_actor": string }; Returns: undefined
                            },
 "purge_old_emails":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
+"purge_old_notifications":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
 "record_expense_payment":
