@@ -4,18 +4,17 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { authorize, defineAction, isAuthFailure, rpc, toUserError, UserError } from "@/lib/action";
+import { adminRpc, authorize, defineAction, isAuthFailure, rpc, UserError } from "@/lib/action";
 import type { ActionResult } from "@/lib/action-types";
-import { logMfaChange, noteMfaAttempt } from "@/lib/auth";
+import { checkTotpCode, logMfaChange } from "@/lib/auth";
 import { decryptBankAccount, encryptBankAccount, type BankAccount } from "@/lib/crypto/bank";
 import { appBaseUrl } from "@/lib/env";
 import { logUnexpected } from "@/lib/log";
 import { sendMail } from "@/lib/mail/send";
 import { MFA_COOKIE } from "@/lib/mfa-stamp";
-import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { bankSchema } from "@/lib/validation/bank";
-import { optionalText, requiredText, totpCode } from "@/lib/validation/fields";
+import { optionalText, requiredText } from "@/lib/validation/fields";
 
 export const updateProfile = defineAction("member", z.object({ fullName: requiredText(100, "氏名を入力してください"), grade: optionalText(20), cohort: optionalText(20) }), async (v) => {
   await rpc("update_my_profile", { p_full_name: v.fullName, p_grade: v.grade, p_cohort: v.cohort });
@@ -56,12 +55,11 @@ export const requestNotifyEmail = defineAction("member", z.object({ email: z.pre
   }
   const token = randomBytes(32).toString("base64url");
   // トークンは会員が直接決められないよう、サーバーの鍵で登録する（会員は自分で関数を呼べない）
-  const { error } = await createAdminClient().rpc("request_notify_email_change", {
+  await adminRpc("request_notify_email_change", {
     p_actor: viewer.id,
     p_email: v.email,
     p_token_hash: createHash("sha256").update(token).digest("hex"),
   });
-  if (error) throw toUserError("request_notify_email_change", error);
   const link = `${baseUrl}/notify-email?token=${token}`;
   let result: "sent" | "skipped";
   try {
@@ -108,18 +106,17 @@ export async function startTotpEnrollment(): Promise<{ ok: true; factorId: strin
 export async function removeTotp(form: FormData): Promise<ActionResult> {
   const viewer = await authorize("member");
   if (isAuthFailure(viewer)) return viewer;
-  // 形式が違うコードは、試行回数を使わずに、Auth にも送らずに返す
-  const parsed = totpCode.safeParse(form.get("code"));
-  if (!parsed.success) return { ok: false, error: "6桁の数字を入力してください" };
-  const code = parsed.data;
-  const supabase = await createClient();
-  const { data } = await supabase.auth.mfa.listFactors();
-  const factor = data?.totp[0];
-  if (!factor) return { ok: false, error: "認証アプリが登録されていません" };
-  const limited = await noteMfaAttempt(supabase);
-  if (limited) return { ok: false, error: limited };
-  const verified = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code });
-  if (verified.error) return { ok: false, error: "コードが違うか、期限が切れています" };
+  // 形式が違うコードは、試行回数を使わずに、Auth にも送らずに返す（checkTotpCode の中で確かめる）
+  const checked = await checkTotpCode(
+    form.get("code"),
+    async (supabase) => {
+      const { data } = await supabase.auth.mfa.listFactors();
+      return data?.totp[0];
+    },
+    "認証アプリが登録されていません",
+  );
+  if (!checked.ok) return { ok: false, error: checked.error };
+  const { factor, supabase } = checked;
   const { error } = await supabase.auth.mfa.unenroll({ factorId: factor.id });
   if (error) return { ok: false, error: "登録を外せませんでした" };
   await logMfaChange(viewer.id, viewer.id, "remove");

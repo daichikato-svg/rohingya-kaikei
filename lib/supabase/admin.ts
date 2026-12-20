@@ -12,3 +12,6 @@ export function createAdminClient() {
   if (!key) throw new Error("環境変数 SUPABASE_SECRET_KEY が設定されていません");
   return createClient<Database>(supabaseUrl(), key, { auth: { persistSession: false, autoRefreshToken: false } });
 }
+
+/** secret key を使うクライアントの型 */
+export type AdminClient = ReturnType<typeof createAdminClient>;
