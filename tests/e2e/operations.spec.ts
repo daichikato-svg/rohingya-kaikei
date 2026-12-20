@@ -27,6 +27,8 @@ async function applyExpense(p: Page, amount: string, usedOn = todayJst()) {
   await p.getByLabel("申請金額").fill(amount);
   await p.getByRole("button", { name: "申請する" }).click();
   await p.waitForURL(DETAIL);
+  // URL が変わっただけでは画面の移動が終わっていないことがあり、続けて別の画面を開くと移動がぶつかる（WebKit）。詳細の画面が出るまで待つ
+  await expect(p.getByRole("heading", { name: "申請の詳細" })).toBeVisible();
   return p.url().split("/").pop()!;
 }
 
