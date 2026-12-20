@@ -6,6 +6,7 @@ import type { ActionResult } from "@/lib/action-types";
 import { getViewer, isMfaFresh, loginExpired, type Viewer } from "@/lib/auth";
 import { logUnexpected } from "@/lib/log";
 import { flushOutbox } from "@/lib/mail/outbox";
+import { createAdminClient, type AdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import type { Database } from "@/lib/supabase/database.types";
 
@@ -74,4 +75,15 @@ export function defineAction<S extends z.ZodType>(level: Level, schema: S, run: 
       return { ok: false, error: "処理に失敗しました。時間をおいてお試しください" };
     }
   };
+}
+
+/**
+ * サーバーの鍵（service_role）で DB 関数を呼ぶ。エラーの扱いは rpc と同じ（toUserError）。
+ * RLS を通らないので、呼ぶ前に必ずサーバー側で権限を確かめ、本人の ID は getViewer から渡すこと。
+ * 同じクライアントで Storage も使うときは db に渡す
+ */
+export async function adminRpc<N extends keyof Fns>(name: N, args?: Nullable<Fns[N]["Args"]>, db: AdminClient = createAdminClient()): Promise<Fns[N]["Returns"]> {
+  const { data, error } = await db.rpc(name, args as never);
+  if (error) throw toUserError(name, error);
+  return data as Fns[N]["Returns"];
 }
