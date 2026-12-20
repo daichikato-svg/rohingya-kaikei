@@ -7,7 +7,8 @@ import { z } from "zod";
 import { adminRpc, authorize, defineAction, isAuthFailure, rpc, UserError } from "@/lib/action";
 import type { ActionResult } from "@/lib/action-types";
 import { checkTotpCode, logMfaChange } from "@/lib/auth";
-import { decryptBankAccount, encryptBankAccount, type BankAccount } from "@/lib/crypto/bank";
+import { revealDecryptedBankAccount } from "@/lib/bank-reveal";
+import { encryptBankAccount, type BankAccount } from "@/lib/crypto/bank";
 import { appBaseUrl } from "@/lib/env";
 import { logUnexpected } from "@/lib/log";
 import { sendMail } from "@/lib/mail/send";
@@ -31,16 +32,7 @@ export const saveBankAccount = defineAction("member", bankSchema, async (v, view
 export async function revealMyBankAccount(): Promise<{ ok: true; account: BankAccount } | { ok: false; error: string; loginUrl?: string }> {
   const viewer = await authorize("member");
   if (isAuthFailure(viewer)) return viewer;
-  try {
-    const [row] = await rpc("reveal_bank_account", { p_user: viewer.id });
-    if (!row) return { ok: false, error: "口座が登録されていません" };
-    return { ok: true, account: decryptBankAccount(viewer.id, row.ciphertext, row.key_version) };
-  } catch (e) {
-    if (e instanceof UserError) return { ok: false, error: e.message };
-    // 鍵の設定ミスなどで復号できないとき。口座の中身は記録しない
-    logUnexpected("revealMyBankAccount", e);
-    return { ok: false, error: "口座情報を表示できませんでした" };
-  }
+  return revealDecryptedBankAccount("revealMyBankAccount", viewer.id);
 }
 
 export const requestNotifyEmail = defineAction("member", z.object({ email: z.preprocess((v) => String(v ?? "").trim(), z.email("メールアドレスを入力してください").max(254)) }), async (v, viewer) => {
