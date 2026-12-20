@@ -10,3 +10,5 @@ export async function readSearch(search: Search): Promise<Record<string, string>
 }
 export const toQuery = (params: Record<string, string | undefined>) =>
   "?" + new URLSearchParams(Object.entries(params).filter((e): e is [string, string] => !!e[1])).toString();
+/** 部分一致の検索（ilike）に使う形。入力の % _ \ は文字そのものとして探す */
+export const likeText = (v: string) => `%${v.replace(/[\\%_]/g, "\\$&")}%`;

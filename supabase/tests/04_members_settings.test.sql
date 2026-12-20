@@ -17,6 +17,12 @@ select set_member_status(pg_temp.uid('t1'), 'suspended');
 select throws_ok($$select set_member_role(pg_temp.uid('ad'), 'member')$$, '最後の管理者は変更できません。先に別の管理者を指定してください', '停止中の管理者は数えない');
 select set_member_status(pg_temp.uid('t1'), 'active');
 select lives_ok($$select set_member_role(pg_temp.uid('t1'), 'treasurer')$$, 'ほかに管理者がいれば降格できる');
+-- 管理者の人数に上限はない（2人以上を勧める。#17）
+select lives_ok($$select set_member_role(pg_temp.uid('t1'), 'admin'); select set_member_role(pg_temp.uid('t2'), 'admin')$$, '管理者は3人以上にもできる');
+select is((select count(*)::int from user_roles where role = 'admin'), 3, '管理者が3人になる');
+select set_member_role(pg_temp.uid('t2'), 'treasurer');
+select set_member_role(pg_temp.uid('t1'), 'treasurer');
+select throws_ok($$select set_member_role(pg_temp.uid('ad'), 'treasurer')$$, '最後の管理者は変更できません。先に別の管理者を指定してください', '1人に戻れば、また外せない');
 
 -- 退会
 select pg_temp.login('m1'); select save_my_bank_account(repeat('A', 60), 1::smallint, '1234');
