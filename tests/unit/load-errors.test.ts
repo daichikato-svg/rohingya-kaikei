@@ -53,6 +53,19 @@ describe("領収書などの表示", () => {
     expect(log).toHaveBeenCalledWith("files proof failed: unknown 57014");
     expect(JSON.stringify(log.mock.calls)).not.toContain("a@keio.jp");
   });
+  it("保存先から外した画像は、署名付きURLを作らずに案内の画面へ移す（#100）", async () => {
+    mocks.row.mockResolvedValue({
+      data: { storage_path: "a/b.jpg", report_attachment_path: "a/b.jpg", receipt_path: "a/b.jpg", archived_at: "2028-04-01T00:00:00Z", attachment_archived_at: "2028-04-01T00:00:00Z", receipt_archived_at: "2028-04-01T00:00:00Z" },
+      error: null,
+    });
+    for (const kind of ["receipt", "proof", "manual"]) {
+      const r = await open(kind);
+      expect(r.status, kind).toBe(307);
+      expect(r.headers.get("location"), kind).toBe("http://localhost:3000/files/archived");
+      expect(r.headers.get("cache-control"), kind).toBe("private, no-store");
+    }
+    expect(mocks.signed).not.toHaveBeenCalled();
+  });
   it("Storage にファイルがないときは「見つかりません」のまま、記録だけ残す", async () => {
     mocks.signed.mockResolvedValue({ data: null, error: { status: 400 } });
     expect((await open("manual")).status).toBe(404);

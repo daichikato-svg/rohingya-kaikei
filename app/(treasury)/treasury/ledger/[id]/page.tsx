@@ -49,6 +49,7 @@ export default async function TransactionPage({ params }: { params: Promise<{ id
               <Card title="領収書">
                 {!m.receipt_path ? <><Muted>画像か PDF を1つ添付できます（任意）。添付した後は差し替えられません。</Muted><AttachButton kind="manual" targetId={m.id} /></>
                   : m.receipt_purged_at ? <Muted>保管期間が過ぎたため削除済みです。</Muted>
+                  : m.receipt_archived_at ? <Muted>控えに保管中です（保存先から外し、バックアップにだけ残しています）。</Muted>
                   : <NewTabLink href={`/files/manual/${m.id}`}>添付した領収書を表示する</NewTabLink>}
               </Card>
             )}

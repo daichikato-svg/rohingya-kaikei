@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { auditTable, auditTargetHref } from "@/lib/labels";
+import { auditLabel, auditTable, auditTargetHref } from "@/lib/labels";
 
 const id = "0b6f5c1e-0000-4000-8000-000000000001";
 
@@ -26,4 +26,8 @@ it("操作履歴に出てくる対象には、画面の言葉がある", () => {
   for (const t of ["accounting_transactions", "app_settings", "bank_accounts", "categories", "collection_members", "collection_requests", "expense_requests", "fiscal_year_rules", "notices", "opening_balances", "profiles", "storage", "user_roles"]) {
     expect(auditTable[t], t).toBeTruthy();
   }
+});
+
+it("古い画像を外した操作（#100）には、操作履歴の言葉がある", () => {
+  expect(auditLabel["images.archive"]).toBe("古い画像を保存先から外す");
 });

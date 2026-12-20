@@ -296,8 +296,49 @@ test("保管期間を過ぎた画像だけを削除し、記録は残す", async
   expect(sql("select bucket_id, count(*) from storage.objects group by 1")).toBe("payment-proofs|1");
 });
 
+test("前年度より前でバックアップ済みの画像を保存先から外すと、件数が減り、開くと案内が出る（#100）", async () => {
+  const count = (n: number) => admin.getByText(`外せる画像 ${n}枚（前年度より前、バックアップ済み）`);
+  await admin.goto("/treasury/settings/images");
+  await expect(count(0)).toBeVisible();
+  // 送金報告の画像（前のテストで残したもの）を、前々年度の最終日の徴収にする。バックアップの前は外せない
+  const cm = sql("select id from public.collection_members where report_attachment_path is not null");
+  sql(`update public.collection_requests set activity_date = public.fiscal_year_end(public.fiscal_year_of(private.today()) - 2)
+       where id = (select collection_request_id from public.collection_members where id = '${cm}')`);
+  await admin.reload();
+  await expect(count(0)).toBeVisible();
+  // 週1回のバックアップが、B2 に送ったことを記録する（scripts/backup-files.sh と同じ関数）
+  expect(sql(`select public.mark_images_backed_up(array(select 'payment-proofs/' || report_attachment_path from public.collection_members where id = '${cm}'))`)).toBe("1");
+  await admin.reload();
+  await expect(count(1)).toBeVisible();
+  const ledger = sql("select count(*), sum(signed_amount) from public.accounting_transactions");
+  await admin.getByRole("button", { name: "1枚を保存先から外す" }).click();
+  await confirmDialog(admin, "保存先から外す");
+  await toast(admin, "1枚の画像を保存先から外しました");
+  await expect(count(0)).toBeVisible();
+  await expect(admin.getByText("保存先から外せる画像はありません")).toBeVisible();
+  expect(sql("select count(*) from storage.objects")).toBe("0");
+  expect(sql(`select attachment_archived_at is not null from public.collection_members where id = '${cm}'`)).toBe("t");
+  expect(sql("select count(*), sum(signed_amount) from public.accounting_transactions")).toBe(ledger);
+
+  // 本人の画面では「控えに保管中」と出て、開くと案内の画面になる（404 にしない）
+  await member.goto(`/collections/${cm}`);
+  await expect(member.getByText("控えに保管中")).toBeVisible();
+  await member.goto(`/files/proof/${cm}`);
+  await expect(member).toHaveURL(/\/files\/archived$/);
+  await expect(member.getByText("この画像は保存先から外し、バックアップに保管しています。必要なときは管理者に依頼してください。")).toBeVisible();
+  // 会計担当者の画面でも同じ
+  const request = sql(`select collection_request_id from public.collection_members where id = '${cm}'`);
+  await treasurer.goto(`/treasury/collections/${request}`);
+  await expect(treasurer.getByText("画像（控えに保管中）")).toBeVisible();
+  // 見る権限のない人（ここでは前のテストで利用停止にした会員）には、案内の画面も出さない
+  const denied = await other.request.get(`/files/proof/${cm}`, { maxRedirects: 0 });
+  expect(denied.headers()["location"] ?? "").not.toContain("/files/archived");
+  await admin.goto("/treasury/settings/audit");
+  await expect(admin.getByRole("cell", { name: "古い画像を保存先から外す" })).toBeVisible();
+});
+
 test("iPhone の幅で横スクロールが出ない", async () => {
-  for (const path of ["/", "/notices", "/expenses", "/expenses/new", "/collections", "/mypage", "/mypage/bank", "/notifications", "/privacy"]) {
+  for (const path of ["/", "/notices", "/expenses", "/expenses/new", "/collections", "/mypage", "/mypage/bank", "/notifications", "/privacy", "/files/archived"]) {
     await member.goto(path);
     await expectNoHorizontalScroll(member);
   }

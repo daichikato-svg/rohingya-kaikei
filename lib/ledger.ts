@@ -3,7 +3,7 @@ import { must } from "@/lib/query-result";
 import type { ServerClient } from "@/lib/supabase/server";
 
 export const TXN_COLUMNS =
-  "id, direction, amount, signed_amount, txn_date, activity_date, source, reason, reverses_id, created_at, expense_request_id, collection_request_id, categories(name), author:profiles!accounting_transactions_created_by_fkey(full_name), income_records(title, note), manual_expenses(id, title, note, receipt_path, receipt_purged_at), expense_requests(applicant:profiles!expense_requests_applicant_id_fkey(full_name)), collection_members(member:profiles!collection_members_user_id_fkey(full_name))" as const;
+  "id, direction, amount, signed_amount, txn_date, activity_date, source, reason, reverses_id, created_at, expense_request_id, collection_request_id, categories(name), author:profiles!accounting_transactions_created_by_fkey(full_name), income_records(title, note), manual_expenses(id, title, note, receipt_path, receipt_purged_at, receipt_archived_at), expense_requests(applicant:profiles!expense_requests_applicant_id_fkey(full_name)), collection_members(member:profiles!collection_members_user_id_fkey(full_name))" as const;
 
 type Named = {
   categories: { name: string };

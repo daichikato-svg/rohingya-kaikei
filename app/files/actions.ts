@@ -79,7 +79,7 @@ export async function completeUpload(input: z.input<typeof completeSchema>): Pro
           const db = createAdminClient();
           if (!(await isRegistered(db, k, path))) await db.storage.from(buckets[k]).remove([path]);
         } catch {
-          // 消せなくても、認証コードの入力欄は出す。残ったファイルは「保管期間を過ぎた画像」から消せる
+          // 消せなくても、認証コードの入力欄は出す。残ったファイルは「画像の整理」から消せる
         }
       }
       throw e;
