@@ -8,7 +8,7 @@ vi.mock("next/server", () => ({ after: mocks.after }));
 vi.mock("@/lib/auth", () => ({ getViewer: mocks.getViewer, isMfaFresh: mocks.isMfaFresh, loginExpired: async () => ({ ok: false, error: "ログインが切れています。ログインし直してください", loginUrl: "/login?next=%2Fexpenses" }) }));
 vi.mock("@/lib/mail/outbox", () => ({ flushOutbox: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({ rpc: mocks.rpc }) }));
-const { defineAction, rpc, UserError } = await import("@/lib/action");
+const { authorize, checkViewer, defineAction, FORBIDDEN_MESSAGE, isAuthFailure, LOGIN_EXPIRED_MESSAGE, NEED_MFA_MESSAGE, rpc, UserError } = await import("@/lib/action");
 
 const viewer = (role: Viewer["role"], aal2 = true): Viewer => ({ id: "u1", name: "架空", role, isTreasurer: role !== "member", isAdmin: role === "admin", aal2, hasTotp: true });
 const form = (values: Record<string, string | string[]> = {}) => {
@@ -63,6 +63,50 @@ describe("Server Action の共通処理", () => {
     expect(JSON.stringify([result, log.mock.calls])).not.toContain("1234567");
     expect(result).toMatchObject({ ok: false });
     expect(mocks.revalidatePath).not.toHaveBeenCalled();
+  });
+});
+
+describe("本人確認・権限・MFA の確認", () => {
+  it.each([[null], ["blocked"]])("ログインしていない・止められた人（%s）は、どの段階でもログインし直しを求める", async (v) => {
+    mocks.getViewer.mockResolvedValue(v);
+    for (const level of ["member", "treasurer", "admin"] as const) {
+      expect(await checkViewer(level)).toBe("login");
+      const r = await authorize(level);
+      expect(r).toEqual({ ok: false, error: LOGIN_EXPIRED_MESSAGE, loginUrl: "/login?next=%2Fexpenses" });
+      expect(isAuthFailure(r)).toBe(true);
+    }
+    expect(mocks.isMfaFresh).not.toHaveBeenCalled();
+  });
+  it.each([["treasurer", "member"], ["admin", "member"], ["admin", "treasurer"]] as const)("%s の確認を %s が受けると、MFA を見る前に権限なしを返す", async (level, role) => {
+    mocks.getViewer.mockResolvedValue(viewer(role, false));
+    expect(await checkViewer(level)).toBe("forbidden");
+    expect(await authorize(level)).toEqual({ ok: false, error: FORBIDDEN_MESSAGE });
+    expect(mocks.isMfaFresh).not.toHaveBeenCalled();
+  });
+  it.each(["treasurer", "admin"] as const)("%s の確認で aal1 のときは、認証コードを求める", async (level) => {
+    mocks.getViewer.mockResolvedValue(viewer("admin", false));
+    expect(await checkViewer(level)).toBe("mfa");
+    expect(await authorize(level)).toEqual({ ok: false, needMfa: true, error: NEED_MFA_MESSAGE });
+  });
+  it.each(["treasurer", "admin"] as const)("%s の確認で MFA から30分たったときは、認証コードを求める", async (level) => {
+    mocks.getViewer.mockResolvedValue(viewer("admin"));
+    mocks.isMfaFresh.mockResolvedValue(false);
+    expect(await checkViewer(level)).toBe("mfa");
+    expect(await authorize(level)).toEqual({ ok: false, needMfa: true, error: NEED_MFA_MESSAGE });
+  });
+  it("member の確認は、権限も MFA も見ない", async () => {
+    const v = viewer("member", false);
+    mocks.getViewer.mockResolvedValue(v);
+    expect(await checkViewer("member")).toBe(v);
+    expect(await authorize("member")).toBe(v);
+    expect(mocks.isMfaFresh).not.toHaveBeenCalled();
+  });
+  it.each([["member", "member"], ["treasurer", "treasurer"], ["treasurer", "admin"], ["admin", "admin"]] as const)("%s の確認を %s が通ると会員を返す", async (level, role) => {
+    const v = viewer(role);
+    mocks.getViewer.mockResolvedValue(v);
+    const r = await authorize(level);
+    expect(r).toBe(v);
+    expect(isAuthFailure(r)).toBe(false);
   });
 });
 

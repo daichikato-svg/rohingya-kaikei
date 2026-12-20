@@ -4,9 +4,9 @@ import { createHash, randomBytes } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { adminRpc, defineAction, rpc, UserError } from "@/lib/action";
+import { adminRpc, authorize, defineAction, isAuthFailure, rpc, UserError } from "@/lib/action";
 import type { ActionResult } from "@/lib/action-types";
-import { getViewer, logMfaChange, loginExpired, noteMfaAttempt } from "@/lib/auth";
+import { checkTotpCode, logMfaChange } from "@/lib/auth";
 import { decryptBankAccount, encryptBankAccount, type BankAccount } from "@/lib/crypto/bank";
 import { appBaseUrl } from "@/lib/env";
 import { logUnexpected } from "@/lib/log";
@@ -14,7 +14,7 @@ import { sendMail } from "@/lib/mail/send";
 import { MFA_COOKIE } from "@/lib/mfa-stamp";
 import { createClient } from "@/lib/supabase/server";
 import { bankSchema } from "@/lib/validation/bank";
-import { optionalText, requiredText, totpCode } from "@/lib/validation/fields";
+import { optionalText, requiredText } from "@/lib/validation/fields";
 
 export const updateProfile = defineAction("member", z.object({ fullName: requiredText(100, "氏名を入力してください"), grade: optionalText(20), cohort: optionalText(20) }), async (v) => {
   await rpc("update_my_profile", { p_full_name: v.fullName, p_grade: v.grade, p_cohort: v.cohort });
@@ -29,8 +29,8 @@ export const saveBankAccount = defineAction("member", bankSchema, async (v, view
 
 /** 自分の口座の全桁表示（操作履歴に残る） */
 export async function revealMyBankAccount(): Promise<{ ok: true; account: BankAccount } | { ok: false; error: string; loginUrl?: string }> {
-  const viewer = await getViewer();
-  if (!viewer || viewer === "blocked") return loginExpired();
+  const viewer = await authorize("member");
+  if (isAuthFailure(viewer)) return viewer;
   try {
     const [row] = await rpc("reveal_bank_account", { p_user: viewer.id });
     if (!row) return { ok: false, error: "口座が登録されていません" };
@@ -88,8 +88,8 @@ export async function signOut() {
 
 /** TOTP の登録を始める。登録し直しは、今の認証アプリで確認した（aal2）ときだけ許可する */
 export async function startTotpEnrollment(): Promise<{ ok: true; factorId: string; qr: string; secret: string } | { ok: false; error: string; loginUrl?: string }> {
-  const viewer = await getViewer();
-  if (!viewer || viewer === "blocked") return loginExpired();
+  const viewer = await authorize("member");
+  if (isAuthFailure(viewer)) return viewer;
   if (viewer.hasTotp) return { ok: false, error: "認証アプリはすでに登録されています" };
   const supabase = await createClient();
   const { data } = await supabase.auth.mfa.listFactors();
@@ -104,20 +104,19 @@ export async function startTotpEnrollment(): Promise<{ ok: true; factorId: strin
 
 /** 機種変更などで登録し直すために、今の登録を外す */
 export async function removeTotp(form: FormData): Promise<ActionResult> {
-  const viewer = await getViewer();
-  if (!viewer || viewer === "blocked") return loginExpired();
-  // 形式が違うコードは、試行回数を使わずに、Auth にも送らずに返す
-  const parsed = totpCode.safeParse(form.get("code"));
-  if (!parsed.success) return { ok: false, error: "6桁の数字を入力してください" };
-  const code = parsed.data;
-  const supabase = await createClient();
-  const { data } = await supabase.auth.mfa.listFactors();
-  const factor = data?.totp[0];
-  if (!factor) return { ok: false, error: "認証アプリが登録されていません" };
-  const limited = await noteMfaAttempt(supabase);
-  if (limited) return { ok: false, error: limited };
-  const verified = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code });
-  if (verified.error) return { ok: false, error: "コードが違うか、期限が切れています" };
+  const viewer = await authorize("member");
+  if (isAuthFailure(viewer)) return viewer;
+  // 形式が違うコードは、試行回数を使わずに、Auth にも送らずに返す（checkTotpCode の中で確かめる）
+  const checked = await checkTotpCode(
+    form.get("code"),
+    async (supabase) => {
+      const { data } = await supabase.auth.mfa.listFactors();
+      return data?.totp[0];
+    },
+    "認証アプリが登録されていません",
+  );
+  if (!checked.ok) return { ok: false, error: checked.error };
+  const { factor, supabase } = checked;
   const { error } = await supabase.auth.mfa.unenroll({ factorId: factor.id });
   if (error) return { ok: false, error: "登録を外せませんでした" };
   await logMfaChange(viewer.id, viewer.id, "remove");

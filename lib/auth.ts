@@ -11,6 +11,7 @@ import { loginUrl } from "@/lib/return-path";
 import { createClient, type ServerClient } from "@/lib/supabase/server";
 import { PAGE_PATH_HEADER, treasuryReturnPath } from "@/lib/treasury-path";
 import type { Enums } from "@/lib/supabase/database.types";
+import { totpCode } from "@/lib/validation/fields";
 
 export const KEIO_EMAIL = /^[^@\s]+@keio\.jp$/i;
 
@@ -94,6 +95,31 @@ export async function isMfaFresh(): Promise<boolean> {
   const { data } = await supabase.auth.getClaims();
   if (!data?.claims) return false;
   return isStampFresh((await cookies()).get(MFA_COOKIE)?.value, stampSubject(data.claims));
+}
+
+/**
+ * 認証コードを確かめる流れ（形の確認 → 認証アプリを探す → 回数の記録 → Auth への確認）。この順番を変えないこと。
+ * 形が違うコードは、回数を使わずに、Auth にも送らずに返す。認証アプリの探し方と、見つからないときの文言は呼び出し側が決める。
+ * 確かめられたら、見つけた認証アプリと、そのあとの処理に使うクライアントを返す
+ */
+export async function checkTotpCode<F extends { id: string }>(
+  rawCode: FormDataEntryValue | null,
+  findFactor: (supabase: ServerClient) => Promise<F | undefined>,
+  notFoundError: string,
+): Promise<{ ok: true; factor: F; supabase: ServerClient } | { ok: false; error: string }> {
+  const parsed = totpCode.safeParse(rawCode);
+  if (!parsed.success) return { ok: false, error: "6桁の数字を入力してください" };
+  const code = parsed.data;
+
+  const supabase = await createClient();
+  const factor = await findFactor(supabase);
+  if (!factor) return { ok: false, error: notFoundError };
+
+  const limited = await noteMfaAttempt(supabase);
+  if (limited) return { ok: false, error: limited };
+  const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: factor.id, code });
+  if (error) return { ok: false, error: "コードが違うか、期限が切れています" };
+  return { ok: true, factor, supabase };
 }
 
 /**

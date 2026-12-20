@@ -3,8 +3,8 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { adminRpc, UserError } from "@/lib/action";
-import { getViewer, isMfaFresh, type Viewer } from "@/lib/auth";
+import { adminRpc, checkViewer, LOGIN_EXPIRED_MESSAGE, NEED_MFA_MESSAGE, UserError } from "@/lib/action";
+import type { Viewer } from "@/lib/auth";
 import { FILE_TYPES, MAX_FILE_BYTES, MAX_PDF_BYTES, PDF_TOO_LARGE, safeFileName, sniffType, type FileType } from "@/lib/files";
 import { logUnexpected } from "@/lib/log";
 import { createAdminClient, type AdminClient } from "@/lib/supabase/admin";
@@ -17,19 +17,17 @@ type Kind = z.infer<typeof kind>;
 class MfaRequired extends Error {}
 
 async function currentViewer(k: Kind): Promise<Viewer> {
-  const viewer = await getViewer();
-  if (!viewer || viewer === "blocked") throw new UserError("ログインが切れています。ログインし直してください");
-  if (k === "manual") {
-    if (!viewer.isTreasurer) throw new UserError("会計担当者だけが添付できます");
-    if (!viewer.aal2 || !(await isMfaFresh())) throw new MfaRequired();
-  }
+  const viewer = await checkViewer(k === "manual" ? "treasurer" : "member");
+  if (viewer === "login") throw new UserError(LOGIN_EXPIRED_MESSAGE);
+  if (viewer === "forbidden") throw new UserError("会計担当者だけが添付できます");
+  if (viewer === "mfa") throw new MfaRequired();
   return viewer;
 }
 const prefix = (k: Kind, viewer: Viewer, targetId: string) => (k === "manual" ? `${targetId}/` : `${viewer.id}/${targetId}/`);
 
 type Fail = { ok: false; error: string; needMfa?: boolean };
 function fail(where: string, e: unknown): Fail {
-  if (e instanceof MfaRequired) return { ok: false, needMfa: true, error: "認証コードを入力してください" };
+  if (e instanceof MfaRequired) return { ok: false, needMfa: true, error: NEED_MFA_MESSAGE };
   if (e instanceof UserError) return { ok: false, error: e.message };
   logUnexpected(where, e);
   return { ok: false, error: "アップロードに失敗しました" };
