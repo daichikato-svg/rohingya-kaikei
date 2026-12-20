@@ -28,7 +28,7 @@ export function toUserError(name: string, error: { code?: string; message: strin
   if (error.code === "P0001") return new UserError(error.message);
   // 引数に個人情報が含まれることがあるので、メッセージや詳細は記録しない
   console.error(`rpc ${name} failed: ${error.code}`);
-  if (error.code === "42501") return new UserError("この操作をする権限がありません");
+  if (error.code === "42501") return new UserError(FORBIDDEN_MESSAGE);
   return new UserError("処理に失敗しました。入力内容を確認して、もう一度お試しください");
 }
 
@@ -43,8 +43,49 @@ function toObject(form: FormData) {
   return out;
 }
 
-type Level = "member" | "treasurer" | "admin";
+export type Level = "member" | "treasurer" | "admin";
 type Done = { message?: string; redirectTo?: string; id?: string } | void;
+
+/** 本人確認・権限・MFA の確認で使う文言（画面にそのまま出す） */
+export const LOGIN_EXPIRED_MESSAGE = "ログインが切れています。ログインし直してください";
+export const FORBIDDEN_MESSAGE = "この操作をする権限がありません";
+export const NEED_MFA_MESSAGE = "認証コードを入力してください";
+
+/** 確認を通らなかった理由。login：未ログイン・利用停止など、forbidden：権限が足りない、mfa：認証コードの入力が必要 */
+export type Denied = "login" | "forbidden" | "mfa";
+
+/**
+ * 本人確認 → 権限 → MFA（aal2・30分以内）を、この順番で確認する。通れば会員、通らなければ理由を返す。
+ * member は本人確認だけ、treasurer・admin は権限と MFA も確認する。権限と aal2 はDB関数・RLS でも確認している
+ */
+export async function checkViewer(level: Level): Promise<Viewer | Denied> {
+  const viewer = await getViewer();
+  if (!viewer || viewer === "blocked") return "login";
+  if (level !== "member") {
+    if (level === "admin" ? !viewer.isAdmin : !viewer.isTreasurer) return "forbidden";
+    if (!viewer.aal2 || !(await isMfaFresh())) return "mfa";
+  }
+  return viewer;
+}
+
+export type AuthFailure =
+  | { ok: false; error: string; loginUrl: string }
+  | { ok: false; error: string }
+  | { ok: false; error: string; needMfa: true };
+
+/** checkViewer の結果を、Server Action がそのまま返せる失敗の形にする。通れば会員を返す */
+export async function authorize(level: Level): Promise<Viewer | AuthFailure> {
+  const viewer = await checkViewer(level);
+  if (viewer === "login") return loginExpired();
+  if (viewer === "forbidden") return { ok: false, error: FORBIDDEN_MESSAGE };
+  if (viewer === "mfa") return { ok: false, needMfa: true, error: NEED_MFA_MESSAGE };
+  return viewer;
+}
+
+/** authorize の結果が失敗か */
+export function isAuthFailure(result: Viewer | AuthFailure): result is AuthFailure {
+  return "ok" in result;
+}
 
 /**
  * Server Action の共通処理：本人確認 → 権限 → MFA → 入力検証 → 実行 → 画面の更新 → メール送信。
@@ -52,12 +93,8 @@ type Done = { message?: string; redirectTo?: string; id?: string } | void;
  */
 export function defineAction<S extends z.ZodType>(level: Level, schema: S, run: (input: z.output<S>, viewer: Viewer) => Promise<Done>) {
   return async (form: FormData): Promise<ActionResult> => {
-    const viewer = await getViewer();
-    if (!viewer || viewer === "blocked") return loginExpired();
-    if (level !== "member") {
-      if (level === "admin" ? !viewer.isAdmin : !viewer.isTreasurer) return { ok: false, error: "この操作をする権限がありません" };
-      if (!viewer.aal2 || !(await isMfaFresh())) return { ok: false, needMfa: true, error: "認証コードを入力してください" };
-    }
+    const viewer = await authorize(level);
+    if (isAuthFailure(viewer)) return viewer;
     const parsed = schema.safeParse(toObject(form));
     if (!parsed.success) {
       const fields: Record<string, string> = {};

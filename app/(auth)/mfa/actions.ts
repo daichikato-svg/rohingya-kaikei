@@ -1,15 +1,16 @@
 "use server";
 
 import { cookies } from "next/headers";
+import { authorize, isAuthFailure } from "@/lib/action";
 import type { ActionResult } from "@/lib/action-types";
-import { checkTotpCode, getViewer, logMfaChange, loginExpired } from "@/lib/auth";
+import { checkTotpCode, logMfaChange, loginExpired } from "@/lib/auth";
 import { issueStamp, MFA_COOKIE, mfaCookieOptions, stampSubject } from "@/lib/mfa-stamp";
 import { treasuryReturnPath } from "@/lib/treasury-path";
 
 /** 認証コードを確認し、セッションを aal2 にする。factorId は登録の途中（未確認）のときだけ受け取る */
 export async function verifyTotp(form: FormData): Promise<ActionResult> {
-  const viewer = await getViewer();
-  if (!viewer || viewer === "blocked") return loginExpired();
+  const viewer = await authorize("member");
+  if (isAuthFailure(viewer)) return viewer;
   const checked = await checkTotpCode(
     form.get("code"),
     async (supabase) => {
