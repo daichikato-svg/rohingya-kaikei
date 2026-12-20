@@ -6,7 +6,7 @@ import { Empty, List, ListLink, Stat } from "@/components/ui/data";
 import { Grid, Muted, Page } from "@/components/ui/layout";
 import { countActiveAdmins } from "@/lib/admins";
 import { requireTreasurer } from "@/lib/auth";
-import { dateText, dateTimeText, monthText, todayJst, yenText } from "@/lib/format";
+import { dateText, dateTimeText, fiscalYearText, todayJst, yenText } from "@/lib/format";
 import { expenseStatus } from "@/lib/labels";
 import { must } from "@/lib/queries";
 import { getFiscalYear, getReportSummary } from "@/lib/reports";
@@ -36,7 +36,7 @@ export default async function TreasuryHome() {
   return (
     <Page title="概要">
       <AdminShortageAlert count={admins} viewerIsAdmin={viewer.isAdmin} />
-      <Muted>{fy.year}年度（{monthText(fy.from)}〜{monthText(fy.to)}）・現金収支ベース</Muted>
+      <Muted>{fiscalYearText(fy.year, fy.from, fy.to)}・現金収支ベース</Muted>
       <Grid cols={4}>
         <Stat label="収入総額" value={yenText(summary.income_total)} />
         <Stat label="支出総額" value={yenText(summary.expense_total)} />

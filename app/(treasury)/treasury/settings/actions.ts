@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { defineAction, rpc, UserError } from "@/lib/action";
+import { removeByBucket } from "@/lib/files";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { balanceYen, checkbox, optionalId, optionalText, requiredText } from "@/lib/validation/fields";
 
@@ -22,14 +23,8 @@ export const purgeImages = defineAction("admin", z.object({}), async () => {
   // 対象は毎回DBで判定し直す（画面から渡されたパスは使わない）
   const targets = await rpc("list_expired_images");
   if (!targets.length) throw new UserError("対象の画像はありません");
-  const storage = createAdminClient().storage;
-  let count = 0;
-  for (const bucket of new Set(targets.map((t) => t.bucket))) {
-    const paths = targets.filter((t) => t.bucket === bucket).map((t) => t.path);
-    const { error } = await storage.from(bucket).remove(paths);
-    if (error) throw new UserError("一部の画像を削除できませんでした。もう一度お試しください");
-    count += await rpc("mark_images_purged", { p_paths: paths });
-  }
+  const { count, failed } = await removeByBucket(createAdminClient().storage, targets, (paths) => rpc("mark_images_purged", { p_paths: paths }));
+  if (failed) throw new UserError("一部の画像を削除できませんでした。もう一度お試しください");
   return { message: `${count}枚の画像を削除しました` };
 });
 
@@ -37,17 +32,9 @@ export const purgeUnregisteredFiles = defineAction("admin", z.object({}), async 
   // 対象は毎回DBで判定し直す（画面から渡されたパスは使わない）
   const targets = await rpc("list_unregistered_files");
   if (!targets.length) throw new UserError("対象のファイルはありません");
-  const storage = createAdminClient().storage;
-  let count = 0;
-  for (const bucket of new Set(targets.map((t) => t.bucket))) {
-    const paths = targets.filter((t) => t.bucket === bucket).map((t) => t.path);
-    const { error } = await storage.from(bucket).remove(paths);
-    if (error) {
-      await rpc("log_unregistered_files_purged", { p_count: count });
-      throw new UserError("一部のファイルを削除できませんでした。もう一度お試しください");
-    }
-    count += paths.length;
-  }
+  const { count, failed } = await removeByBucket(createAdminClient().storage, targets, (paths) => paths.length);
+  // 失敗したときも、途中までに消せた件数を記録する
   await rpc("log_unregistered_files_purged", { p_count: count });
+  if (failed) throw new UserError("一部のファイルを削除できませんでした。もう一度お試しください");
   return { message: `${count}件のファイルを削除しました` };
 });
