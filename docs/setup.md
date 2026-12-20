@@ -193,7 +193,12 @@ select private.bootstrap_admin('<その人の @keio.jp アドレス>');
   2. Buckets → Create a Bucket。名前は世界で一意にする。**Private**、Default Encryption は Enable、Object Lock は不要。Lifecycle Settings は「Keep all versions of the file」（上書きされても前の版が残る）。
   3. Application Keys → Add a New Application Key。Allow access to Bucket(s) は**このバケットだけ**、Type of Access は **Read and Write**、「Allow List All Bucket Names」は付けない。削除の権限を付けたくないので、B2 の CLI か API で作るときは `listFiles,readFiles,writeFiles` だけにする（画面の Read and Write には削除も含まれる）。
   4. 表示された keyID と applicationKey（1回しか表示されない）を `B2_KEY_ID`・`B2_APPLICATION_KEY` に、バケット名と Endpoint を `B2_BUCKET`・`B2_ENDPOINT` に入れる。applicationKey はパスワード管理アプリにも保管する。
-  5. Actions の「本番DBと画像の週次バックアップ」を `workflow_dispatch` で動かし、ログに「新しく送った画像 N 件」と出ること、B2 のバケットに `files/` が増えたことを確かめる。
+  5. バケットの Lifecycle Settings で「Use custom lifecycle rules」を選び、次の規則を1つ足す（保管期間を過ぎた画像を B2 からも自動で消すため。2026-12-19 決定）。
+     - File Path（接頭辞）：`files/`
+     - Days Till Hide（置いてから隠すまでの日数）：`1490`（約4年1か月。年度の初めに置いた画像は、年度終了後3年＝約4年で保管期間が終わるので、その少しあと）
+     - Days Till Delete（隠してから消すまでの日数）：`1`
+     キーに削除の権限がなくても、B2 が自分で消す。年度末に置いた画像は、保管期間より最大1年ほど長く残る。
+  6. Actions の「本番DBと画像の週次バックアップ」を `workflow_dispatch` で動かし、ログに「新しく送った画像 N 件」と出ること、B2 のバケットに `files/` が増えたことを確かめる。
 - バックアップの鍵は age の公開鍵と秘密鍵の組にする。GitHub に置くのは公開鍵だけで、暗号化はできても復号はできない。秘密鍵は、復元する人（#17 で決める）が GitHub の外の安全な場所に保管する。秘密鍵を失うとバックアップを開けない。
 
   ```bash
@@ -219,7 +224,7 @@ select private.bootstrap_admin('<その人の @keio.jp アドレス>');
 - 平文の画像はディスクに書かない（暗号化したものだけを一時ファイルに書いて送る）。
 - Storage の読み書きは `scripts/storage_files.py`、B2 の読み書きは `scripts/backup-remote.sh` にまとめてある。画像の保存先を Supabase から移すときは、`storage_files.py` の3つの関数だけを直す。
 - B2 のシークレットが未設定のときは、画像の工程を飛ばしてログ（`::notice::`）に出す。DB のバックアップは止めない。
-- 保管期間（会計年度の終了後3年）を過ぎて Storage から消した画像は、B2 には残る（キーに削除の権限を付けないため）。バックアップのログの「Storage にない画像」の件数を見て、年に1回、管理者が B2 の画面で消す。
+- 保管期間（会計年度の終了後3年）を過ぎた画像は、B2 のライフサイクルの規則（上の手順5）で、置いてから約4年1か月で自動で消える。キーに削除の権限を付けないため、アプリからは消さない（2026-12-19 決定）。年に1回、B2 の画面で規則が残っていることを確かめる。
 
 認証アプリの秘密・ログイン中のセッション・使い捨てのトークンは**入れない**（漏れたときに、認証コードを作られたりなりすまされたりしないため）。復元したあとは、会計担当者が認証アプリを登録し直し、全員がログインし直す。age は改ざんも検知するので、書き換えられたファイルは復号できない（`npm run test:backup` で確かめている）。
 
