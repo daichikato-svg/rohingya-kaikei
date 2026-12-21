@@ -9,6 +9,12 @@
   font-size: 11px;
   fill: var(--muted-foreground) !important;
 }
+/* スマホの幅でも12か月の目盛りが重ならない大きさにする */
+@media (width < 40rem) {
+  .chart :global(.xAxis .recharts-cartesian-axis-tick-value) {
+    font-size: 10px;
+  }
+}
 .chart :global(.recharts-legend-wrapper) {
   font-size: 12px;
 }

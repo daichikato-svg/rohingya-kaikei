@@ -50,7 +50,9 @@ export type SampleData = {
 export async function buildSampleData(browser: Browser): Promise<SampleData> {
   await resetDb();
   addMembers(16);
-  const receipt = await sharp({ create: { width: 1200, height: 1600, channels: 3, background: "#e8e2d0" } }).png().toBuffer();
+  // 画面で写っているか見分けられるよう、白地に色の帯を入れた領収書の代わりの画像にする
+  const stripes = Array.from({ length: 8 }, (_, i) => `<rect x="120" y="${200 + i * 150}" width="${960 - (i % 3) * 200}" height="60" fill="${i % 2 ? "#2a6" : "#36c"}"/>`).join("");
+  const receipt = await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="1600"><rect width="1200" height="1600" fill="#fff"/>${stripes}</svg>`)).png().toBuffer();
   const [member, other, treasurer, admin] = await Promise.all((["member1", "member2", "treasurer", "admin"] as const).map((w) => openAs(browser, w)));
   await enrollMfa(treasurer);
   await enrollMfa(admin);

@@ -10,9 +10,11 @@ test.describe.configure({ mode: "serial" });
 
 const OUT = "screenshots";
 const { userAgent, isMobile, hasTouch } = devices["iPhone 15"];
+// 日付の入力欄などが日本語の表示になるようにする（会員のスマホと同じ）
+const common = { locale: "ja-JP", timezoneId: "Asia/Tokyo" };
 const VIEWPORTS: { name: string; options: BrowserContextOptions }[] = [
-  { name: "sp390", options: { userAgent, isMobile, hasTouch, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 } },
-  { name: "pc1280", options: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 } },
+  { name: "sp390", options: { ...common, userAgent, isMobile, hasTouch, viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 } },
+  { name: "pc1280", options: { ...common, viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 } },
 ];
 
 let data: SampleData;
@@ -36,7 +38,12 @@ async function shoot(page: Page, dir: string, n: number, label: string) {
   await page.evaluate(() => document.fonts.ready);
   const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   if (over > 0) overflow.push(`${dir}/${label}: ${over}px`);
-  await page.screenshot({ path: `${OUT}/${dir}/${String(n).padStart(2, "0")}-${label}.png`, fullPage: true, animations: "disabled" });
+  // fullPage で撮ると、画面の下に固定したメニューが途中に写り込んで内容を隠すので、画面の高さをページ全体に広げてから撮る
+  const size = page.viewportSize()!;
+  const height = await page.evaluate(() => document.documentElement.scrollHeight);
+  await page.setViewportSize({ width: size.width, height: Math.max(size.height, height) });
+  await page.screenshot({ path: `${OUT}/${dir}/${String(n).padStart(2, "0")}-${label}.png`, animations: "disabled" });
+  await page.setViewportSize(size);
 }
 
 async function contextFrom(browser: Browser, page: Page, options: BrowserContextOptions) {

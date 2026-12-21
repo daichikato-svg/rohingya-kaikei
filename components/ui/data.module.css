@@ -67,6 +67,19 @@
 .list {
   @apply -mx-4 -my-2 flex flex-col divide-y divide-border md:-mx-5;
 }
+/* カードの中が一覧だけのときは、未読の色や押したときの色をカードの端まで広げる（上下に白い帯が残らないように） */
+.list:first-child {
+  @apply -mt-4 md:-mt-5;
+}
+.list:last-child {
+  @apply -mb-4 md:-mb-5;
+}
+.list:first-child > li:first-child > .item {
+  @apply rounded-t-xl;
+}
+.list:last-child > li:last-child > .item {
+  @apply rounded-b-xl;
+}
 .item {
   @apply flex min-h-14 items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-muted md:px-5;
 }
