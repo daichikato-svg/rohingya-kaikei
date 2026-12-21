@@ -4,7 +4,7 @@ import { after } from "next/server";
 import type { z } from "zod";
 import type { ActionResult } from "@/lib/action-types";
 import { getViewer, isMfaFresh, loginExpired, type Viewer } from "@/lib/auth";
-import { logUnexpected } from "@/lib/log";
+import { logRpcFailure, logUnexpected } from "@/lib/log";
 import { flushOutbox } from "@/lib/mail/outbox";
 import { createAdminClient, type AdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
@@ -27,7 +27,7 @@ export async function rpc<N extends keyof Fns>(name: N, args?: Nullable<Fns[N]["
 export function toUserError(name: string, error: { code?: string; message: string }) {
   if (error.code === "P0001") return new UserError(error.message);
   // 引数に個人情報が含まれることがあるので、メッセージや詳細は記録しない
-  console.error(`rpc ${name} failed: ${error.code}`);
+  logRpcFailure(name, error);
   if (error.code === "42501") return new UserError(FORBIDDEN_MESSAGE);
   return new UserError("処理に失敗しました。入力内容を確認して、もう一度お試しください");
 }

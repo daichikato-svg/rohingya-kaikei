@@ -47,7 +47,7 @@ export default async function SettingsPage() {
           <Button asChild variant="outline"><Link href="/treasury/settings/mail">送れなかったメールを見る</Link></Button>
         </Row>
       </Card>
-      {viewer.isAdmin ? <AdminSettings /> : <Muted>区分・会計年度・自己承認・操作履歴は、管理者だけが見られます。</Muted>}
+      {viewer.isAdmin ? <AdminSettings /> : <Muted>区分・会計年度・自己承認・操作履歴・エラーの記録は、管理者だけが見られます。</Muted>}
     </Page>
   );
 }
@@ -88,6 +88,7 @@ async function AdminSettings() {
         <Row>
           <Button asChild variant="outline"><Link href="/treasury/settings/audit">操作履歴を見る</Link></Button>
           <Button asChild variant="outline"><Link href="/treasury/settings/images">画像の整理</Link></Button>
+          <Button asChild variant="outline"><Link href="/treasury/settings/errors">エラーの記録</Link></Button>
         </Row>
       </Card>
     </>

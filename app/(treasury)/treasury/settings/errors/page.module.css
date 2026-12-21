@@ -1,0 +1,9 @@
+@reference "../../../../globals.css";
+
+.code {
+  @apply text-xs break-all;
+}
+
+.digests {
+  @apply text-xs break-all whitespace-pre-line text-muted-foreground;
+}
