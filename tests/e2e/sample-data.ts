@@ -26,6 +26,8 @@ end $$;`);
 
 async function applyExpense(p: Page, fields: { project: string; content: string; amount: string; receipt?: Buffer }) {
   await p.goto("/expenses/new");
+  // プロジェクト名と内容の欄は「その他の経費」のときに出る
+  await p.getByLabel("申請区分").selectOption({ label: "その他の経費" });
   await p.getByLabel("利用日").fill(todayJst());
   await p.getByLabel("プロジェクト名").fill(fields.project);
   await p.getByLabel("内容").fill(fields.content);

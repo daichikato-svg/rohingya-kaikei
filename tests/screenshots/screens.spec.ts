@@ -25,6 +25,7 @@ test.beforeAll(async ({ browser }) => {
 });
 
 test.afterAll(() => {
+  mkdirSync(OUT, { recursive: true });
   writeFileSync(`${OUT}/horizontal-scroll.txt`, overflow.length ? overflow.join("\n") + "\n" : "横スクロールが出た画面はありません\n");
 });
 
