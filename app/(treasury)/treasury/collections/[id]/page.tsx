@@ -68,7 +68,7 @@ export default async function TreasuryCollectionPage({ params }: { params: Promi
                   {m.status !== "unpaid" && m.reported_paid_on && (
                     <p className={styles.meta}>
                       {dateText(m.reported_paid_on)}・{m.payment_method && methodLabel[m.payment_method]}
-                      {m.report_attachment_path && !m.attachment_purged_at && <>・<NewTabLink href={`/files/proof/${m.id}`}>画像</NewTabLink></>}
+                      {m.report_attachment_path && !m.attachment_purged_at && <>・{m.attachment_archived_at ? "画像（控えに保管中）" : <NewTabLink href={`/files/proof/${m.id}`}>画像</NewTabLink>}</>}
                     </p>
                   )}
                   {m.status !== "unpaid" && m.report_note && <p className={styles.meta}>メモ：{m.report_note}</p>}

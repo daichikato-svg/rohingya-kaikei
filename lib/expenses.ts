@@ -18,7 +18,7 @@ export async function getExpenseDetail(id: string) {
   const e = maybe(await supabase.from("expense_requests").select("*, categories(name)").eq("id", id).is("deleted_at", null).maybeSingle());
   if (!e) return null;
   const [receipts, events, revisions, payments, totals] = await Promise.all([
-    supabase.from("expense_receipts").select("id, original_name, mime_type, removed_at, purged_at").eq("request_id", id).order("created_at"),
+    supabase.from("expense_receipts").select("id, original_name, mime_type, removed_at, purged_at, archived_at").eq("request_id", id).order("created_at"),
     supabase.from("expense_status_events").select("*").eq("request_id", id).order("created_at", { ascending: false }),
     supabase.from("expense_request_revisions").select("revision_no, snapshot, created_at").eq("request_id", id).order("revision_no", { ascending: false }),
     supabase.rpc("expense_payment_history", { p_id: id }),

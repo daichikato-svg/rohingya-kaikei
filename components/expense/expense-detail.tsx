@@ -49,6 +49,8 @@ export function ExpenseReceipts({ e }: { e: ExpenseDetail }) {
 }
 function Receipt({ r }: { r: ExpenseDetail["receipts"][number] }) {
   if (r.purged_at) return <span className={styles.receipt}><FileText aria-hidden /><small>保管期間が過ぎたため削除済み</small></span>;
+  // 保存先から外した画像（#100）。開くと案内の画面になるので、リンクにしない
+  if (r.archived_at) return <span className={styles.receipt}><FileText aria-hidden /><small>{r.original_name}（控えに保管中）</small></span>;
   const href = `/files/receipt/${r.id}`;
   return (
     <NewTabLink href={href} className={styles.receipt} icon={false}>

@@ -28,20 +28,30 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
   const supabase = await createClient();
   let target: { bucket: string; path: string } | null = null;
+  // 保存先から外した画像（#100）。読める行のときだけ案内の画面へ移す（見る権限のない人には 404 のまま）
+  let archived = false;
   if (kind === "receipt") {
-    const { data, error } = await supabase.from("expense_receipts").select("storage_path").eq("id", id).is("purged_at", null).maybeSingle();
+    const { data, error } = await supabase.from("expense_receipts").select("storage_path, archived_at").eq("id", id).is("purged_at", null).maybeSingle();
     if (error) return failed("files receipt", error);
     if (data) target = { bucket: "receipts", path: data.storage_path };
+    archived = !!data?.archived_at;
   } else if (kind === "proof") {
-    const { data, error } = await supabase.from("collection_members").select("report_attachment_path").eq("id", id).is("attachment_purged_at", null).maybeSingle();
+    const { data, error } = await supabase.from("collection_members").select("report_attachment_path, attachment_archived_at").eq("id", id).is("attachment_purged_at", null).maybeSingle();
     if (error) return failed("files proof", error);
     if (data?.report_attachment_path) target = { bucket: "payment-proofs", path: data.report_attachment_path };
+    archived = !!data?.attachment_archived_at;
   } else if (kind === "manual") {
-    const { data, error } = await supabase.from("manual_expenses").select("receipt_path").eq("id", id).is("receipt_purged_at", null).maybeSingle();
+    const { data, error } = await supabase.from("manual_expenses").select("receipt_path, receipt_archived_at").eq("id", id).is("receipt_purged_at", null).maybeSingle();
     if (error) return failed("files manual", error);
     if (data?.receipt_path) target = { bucket: "manual-receipts", path: data.receipt_path };
+    archived = !!data?.receipt_archived_at;
   }
   if (!target) return notFound();
+  if (archived) {
+    const response = NextResponse.redirect(new URL("/files/archived", request.url));
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
+  }
   const { data, error } = await supabase.storage.from(target.bucket).createSignedUrl(target.path, EXPIRES_IN);
   if (error || !data) {
     // Storage にファイルがないときもエラーになるので、ここは「見つからない」のまま返し、記録だけ残す

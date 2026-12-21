@@ -28,6 +28,15 @@ export const purgeImages = defineAction("admin", z.object({}), async () => {
   return { message: `${count}枚の画像を削除しました` };
 });
 
+export const archiveImages = defineAction("admin", z.object({}), async () => {
+  // 対象は毎回DBで判定し直す（前年度より前で、B2 に送ったことを確かめた画像だけ）
+  const targets = await rpc("list_archivable_images");
+  if (!targets.length) throw new UserError("対象の画像はありません");
+  const { count, failed } = await removeByBucket(createAdminClient().storage, targets, (paths) => rpc("mark_images_archived", { p_paths: paths }));
+  if (failed) throw new UserError("一部の画像を保存先から外せませんでした。もう一度お試しください");
+  return { message: `${count}枚の画像を保存先から外しました` };
+});
+
 export const purgeUnregisteredFiles = defineAction("admin", z.object({}), async () => {
   // 対象は毎回DBで判定し直す（画面から渡されたパスは使わない）
   const targets = await rpc("list_unregistered_files");

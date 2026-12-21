@@ -87,7 +87,7 @@ async function AdminSettings() {
       <Card title="管理">
         <Row>
           <Button asChild variant="outline"><Link href="/treasury/settings/audit">操作履歴を見る</Link></Button>
-          <Button asChild variant="outline"><Link href="/treasury/settings/images">保管期間を過ぎた画像</Link></Button>
+          <Button asChild variant="outline"><Link href="/treasury/settings/images">画像の整理</Link></Button>
         </Row>
       </Card>
     </>

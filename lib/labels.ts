@@ -78,6 +78,7 @@ export const auditLabel: Record<string, string> = {
   "settings.category": "区分の変更",
   "images.purge": "保管期間を過ぎた画像の削除",
   "images.purge_unregistered": "登録されなかったファイルの削除",
+  "images.archive": "古い画像を保存先から外す",
   "mfa.enroll": "認証アプリの登録",
   "mfa.remove": "認証アプリの登録の削除",
   "mfa.reset": "認証アプリの登録の解除（管理者）",

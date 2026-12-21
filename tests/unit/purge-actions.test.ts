@@ -7,7 +7,7 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminClient: () => ({ storage: { 
 vi.mock("@/lib/mail/outbox", () => ({ flushOutbox: vi.fn() }));
 vi.mock("next/server", () => ({ after: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
-const { purgeImages, purgeUnregisteredFiles } = await import("@/app/(treasury)/treasury/settings/actions");
+const { archiveImages, purgeImages, purgeUnregisteredFiles } = await import("@/app/(treasury)/treasury/settings/actions");
 
 const targets = [
   { bucket: "receipts", path: "a/1.jpg" },
@@ -39,6 +39,38 @@ it("画像の削除：削除に失敗したら止めて文言を出す", async (
   const r = await purgeImages(new FormData());
   expect(r).toMatchObject({ ok: false, error: "一部の画像を削除できませんでした。もう一度お試しください" });
   expect(rpcCalls("mark_images_purged")).toEqual([]);
+});
+
+it("古い画像を外す：対象を DB で判定し直し、バケットごとに Storage から消してから mark_images_archived の戻り値を数える", async () => {
+  rpcReturns({ list_archivable_images: targets, mark_images_archived: 2 });
+  const r = await archiveImages(new FormData());
+  expect(r).toMatchObject({ ok: true, message: "4枚の画像を保存先から外しました" });
+  expect(mocks.remove.mock.calls).toEqual([[["a/1.jpg", "a/2.jpg"]], [["b/1.jpg"]]]);
+  expect(rpcCalls("mark_images_archived")).toEqual([{ p_paths: ["a/1.jpg", "a/2.jpg"] }, { p_paths: ["b/1.jpg"] }]);
+  expect(rpcCalls("mark_images_purged")).toEqual([]);
+});
+
+it("古い画像を外す：Storage から消せなければ印を付けずに止めて文言を出す", async () => {
+  rpcReturns({ list_archivable_images: targets, mark_images_archived: 2 });
+  mocks.remove.mockResolvedValueOnce({ error: new Error("x") });
+  const r = await archiveImages(new FormData());
+  expect(r).toMatchObject({ ok: false, error: "一部の画像を保存先から外せませんでした。もう一度お試しください" });
+  expect(rpcCalls("mark_images_archived")).toEqual([]);
+});
+
+it("古い画像を外す：対象がなければ何もしない", async () => {
+  rpcReturns({ list_archivable_images: [] });
+  const r = await archiveImages(new FormData());
+  expect(r).toMatchObject({ ok: false, error: "対象の画像はありません" });
+  expect(mocks.remove).not.toHaveBeenCalled();
+});
+
+it("古い画像を外す：管理者でなければ DB を呼ばない", async () => {
+  mocks.getViewer.mockResolvedValue({ id: "22222222-2222-4222-8222-222222222222", isTreasurer: true, isAdmin: false, aal2: true });
+  const r = await archiveImages(new FormData());
+  expect(r).toMatchObject({ ok: false });
+  expect(mocks.rpc).not.toHaveBeenCalled();
+  expect(mocks.remove).not.toHaveBeenCalled();
 });
 
 it("登録されていないファイルの削除：消した件数を記録する", async () => {

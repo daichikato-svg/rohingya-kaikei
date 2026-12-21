@@ -27,6 +27,8 @@ export default async function CollectionPage({ params }: { params: Promise<{ id:
   if (!m) notFound();
   const c = m.collection_requests;
   const proof = m.report_attachment_path && !m.attachment_purged_at;
+  // 保存先から外した画像（#100）は、開かずに「控えに保管中」と出す
+  const proofLink = (label: string) => (m.attachment_archived_at ? "控えに保管中" : <NewTabLink key="p" href={`/files/proof/${id}`}>{label}</NewTabLink>);
   return (
     <Page title={c.categories.name} back={{ href: "/collections", label: "500円徴収" }} action={<StatusBadge status={collectionStatus[m.status]} />} narrow>
       {m.status === "unpaid" && m.returned_reason && <Alert tone="danger" title="未払いに戻された理由">{m.returned_reason}</Alert>}
@@ -37,7 +39,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ id:
       {m.status === "unpaid" ? (
         <Card title="送金を報告する">
           <Muted>送金した後に報告してください。会計担当者が入金を確認すると完了です。</Muted>
-          <Muted>送金画面のスクリーンショット（任意）{proof && <>：<NewTabLink href={`/files/proof/${id}`}>添付済みの画像を見る</NewTabLink></>}</Muted>
+          <Muted>送金画面のスクリーンショット（任意）{proof && <>：{proofLink("添付済みの画像を見る")}</>}</Muted>
           <AttachButton kind="proof" targetId={id} />
           <ActionForm action={reportPayment} hidden={{ id }} submitLabel="送金を報告する" confirm={{ title: "送金を報告しますか？", description: `${yenText(c.amount_per_person)}を送金済みであることを確認してください。`, label: "報告する" }}>
             <DateField name="paidOn" label="送金日" required defaultValue={todayJst()} max={todayJst()} />
@@ -50,7 +52,7 @@ export default async function CollectionPage({ params }: { params: Promise<{ id:
           <Details
             items={[
               ["送金日", dateText(m.reported_paid_on)], ["支払い方法", m.payment_method ? methodLabel[m.payment_method] : "—"], ["メモ", m.report_note || "—"],
-              ["画像", proof ? <NewTabLink key="p" href={`/files/proof/${id}`}>表示する</NewTabLink> : "—"], ["報告日時", dateTimeText(m.reported_at)], ["確認日時", dateTimeText(m.confirmed_at)],
+              ["画像", proof ? proofLink("表示する") : "—"], ["報告日時", dateTimeText(m.reported_at)], ["確認日時", dateTimeText(m.confirmed_at)],
             ]}
           />
         </Card>

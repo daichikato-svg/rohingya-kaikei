@@ -167,14 +167,14 @@ isOneToOne: true
                   ]
                 },"collection_members": {
                   Row: {
-                    "attachment_purged_at": string | null,"collection_request_id": string,"confirmed_at": string | null,"confirmed_by": string | null,"created_at": string,"id": string,"payment_method": Database["public"]['Enums']["payment_method"] | null,"report_attachment_path": string | null,"report_note": string | null,"reported_at": string | null,"reported_paid_on": string | null,"returned_reason": string | null,"status": Database["public"]['Enums']["collection_member_status"],"user_id": string
+                    "attachment_archived_at": string | null,"attachment_backed_up_at": string | null,"attachment_purged_at": string | null,"collection_request_id": string,"confirmed_at": string | null,"confirmed_by": string | null,"created_at": string,"id": string,"payment_method": Database["public"]['Enums']["payment_method"] | null,"report_attachment_path": string | null,"report_note": string | null,"reported_at": string | null,"reported_paid_on": string | null,"returned_reason": string | null,"status": Database["public"]['Enums']["collection_member_status"],"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "attachment_purged_at"?: string | null,"collection_request_id": string,"confirmed_at"?: string | null,"confirmed_by"?: string | null,"created_at"?: string,"id"?: string,"payment_method"?: Database["public"]['Enums']["payment_method"] | null,"report_attachment_path"?: string | null,"report_note"?: string | null,"reported_at"?: string | null,"reported_paid_on"?: string | null,"returned_reason"?: string | null,"status"?: Database["public"]['Enums']["collection_member_status"],"user_id": string
+                    "attachment_archived_at"?: string | null,"attachment_backed_up_at"?: string | null,"attachment_purged_at"?: string | null,"collection_request_id": string,"confirmed_at"?: string | null,"confirmed_by"?: string | null,"created_at"?: string,"id"?: string,"payment_method"?: Database["public"]['Enums']["payment_method"] | null,"report_attachment_path"?: string | null,"report_note"?: string | null,"reported_at"?: string | null,"reported_paid_on"?: string | null,"returned_reason"?: string | null,"status"?: Database["public"]['Enums']["collection_member_status"],"user_id": string
                   }
                   Update: {
-                    "attachment_purged_at"?: string | null,"collection_request_id"?: string,"confirmed_at"?: string | null,"confirmed_by"?: string | null,"created_at"?: string,"id"?: string,"payment_method"?: Database["public"]['Enums']["payment_method"] | null,"report_attachment_path"?: string | null,"report_note"?: string | null,"reported_at"?: string | null,"reported_paid_on"?: string | null,"returned_reason"?: string | null,"status"?: Database["public"]['Enums']["collection_member_status"],"user_id"?: string
+                    "attachment_archived_at"?: string | null,"attachment_backed_up_at"?: string | null,"attachment_purged_at"?: string | null,"collection_request_id"?: string,"confirmed_at"?: string | null,"confirmed_by"?: string | null,"created_at"?: string,"id"?: string,"payment_method"?: Database["public"]['Enums']["payment_method"] | null,"report_attachment_path"?: string | null,"report_note"?: string | null,"reported_at"?: string | null,"reported_paid_on"?: string | null,"returned_reason"?: string | null,"status"?: Database["public"]['Enums']["collection_member_status"],"user_id"?: string
                   }
                   Relationships: [
                     {
@@ -271,14 +271,14 @@ isOneToOne: false
                   ]
                 },"expense_receipts": {
                   Row: {
-                    "created_at": string,"id": string,"mime_type": string,"original_name": string,"purged_at": string | null,"removed_at": string | null,"request_id": string,"size_bytes": number,"storage_path": string,"uploaded_by": string
+                    "archived_at": string | null,"backed_up_at": string | null,"created_at": string,"id": string,"mime_type": string,"original_name": string,"purged_at": string | null,"removed_at": string | null,"request_id": string,"size_bytes": number,"storage_path": string,"uploaded_by": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"id"?: string,"mime_type": string,"original_name": string,"purged_at"?: string | null,"removed_at"?: string | null,"request_id": string,"size_bytes": number,"storage_path": string,"uploaded_by": string
+                    "archived_at"?: string | null,"backed_up_at"?: string | null,"created_at"?: string,"id"?: string,"mime_type": string,"original_name": string,"purged_at"?: string | null,"removed_at"?: string | null,"request_id": string,"size_bytes": number,"storage_path": string,"uploaded_by": string
                   }
                   Update: {
-                    "created_at"?: string,"id"?: string,"mime_type"?: string,"original_name"?: string,"purged_at"?: string | null,"removed_at"?: string | null,"request_id"?: string,"size_bytes"?: number,"storage_path"?: string,"uploaded_by"?: string
+                    "archived_at"?: string | null,"backed_up_at"?: string | null,"created_at"?: string,"id"?: string,"mime_type"?: string,"original_name"?: string,"purged_at"?: string | null,"removed_at"?: string | null,"request_id"?: string,"size_bytes"?: number,"storage_path"?: string,"uploaded_by"?: string
                   }
                   Relationships: [
                     {
@@ -427,14 +427,14 @@ isOneToOne: false
                   ]
                 },"manual_expenses": {
                   Row: {
-                    "amount": number,"category_id": string,"created_at": string,"created_by": string,"id": string,"note": string | null,"paid_on": string,"receipt_path": string | null,"receipt_purged_at": string | null,"title": string
+                    "amount": number,"category_id": string,"created_at": string,"created_by": string,"id": string,"note": string | null,"paid_on": string,"receipt_archived_at": string | null,"receipt_backed_up_at": string | null,"receipt_path": string | null,"receipt_purged_at": string | null,"title": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount": number,"category_id": string,"created_at"?: string,"created_by": string,"id"?: string,"note"?: string | null,"paid_on": string,"receipt_path"?: string | null,"receipt_purged_at"?: string | null,"title": string
+                    "amount": number,"category_id": string,"created_at"?: string,"created_by": string,"id"?: string,"note"?: string | null,"paid_on": string,"receipt_archived_at"?: string | null,"receipt_backed_up_at"?: string | null,"receipt_path"?: string | null,"receipt_purged_at"?: string | null,"title": string
                   }
                   Update: {
-                    "amount"?: number,"category_id"?: string,"created_at"?: string,"created_by"?: string,"id"?: string,"note"?: string | null,"paid_on"?: string,"receipt_path"?: string | null,"receipt_purged_at"?: string | null,"title"?: string
+                    "amount"?: number,"category_id"?: string,"created_at"?: string,"created_by"?: string,"id"?: string,"note"?: string | null,"paid_on"?: string,"receipt_archived_at"?: string | null,"receipt_backed_up_at"?: string | null,"receipt_path"?: string | null,"receipt_purged_at"?: string | null,"title"?: string
                   }
                   Relationships: [
                     {
@@ -699,6 +699,11 @@ isOneToOne: true
 "is_treasurer":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"list_archivable_images":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "base_date": string,"bucket": string,"kind": string,"label": string,"path": string
+            }[]
+                           },
 "list_expired_images":
 { Args: Record<PropertyKey, never>; Returns: {
               "base_date": string,"bucket": string,"kind": string,"label": string,"path": string
@@ -722,6 +727,12 @@ isOneToOne: true
                            },
 "log_unregistered_files_purged":
 { Args: { "p_count": number }; Returns: undefined
+                           },
+"mark_images_archived":
+{ Args: { "p_paths": (string)[] }; Returns: number
+                           },
+"mark_images_backed_up":
+{ Args: { "p_paths": (string)[] }; Returns: number
                            },
 "mark_images_purged":
 { Args: { "p_paths": (string)[] }; Returns: number
