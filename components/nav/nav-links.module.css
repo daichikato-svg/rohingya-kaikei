@@ -36,3 +36,6 @@
 .count {
   @apply absolute top-1 right-0.5 min-w-4.5 rounded-full bg-destructive px-1 text-center text-[0.625rem] leading-4.5 font-bold text-primary-foreground;
 }
+.srOnly {
+  @apply sr-only;
+}

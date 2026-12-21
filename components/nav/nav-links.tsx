@@ -47,9 +47,11 @@ export function NavLinks({ menu, layout, onNavigate }: { menu: "member" | "treas
 export function NotificationBell({ unread }: { unread: number }) {
   const active = usePathname() === "/notifications";
   return (
-    <Link href="/notifications" className={cn(styles.bell, active && styles.bellActive)} aria-label={`通知（未読${unread}件）`} aria-current={active ? "page" : undefined}>
+    <Link href="/notifications" className={cn(styles.bell, active && styles.bellActive)} aria-current={active ? "page" : undefined}>
       <Bell aria-hidden />
-      {/* 件数はリンクの名前（aria-label）で読み上げるので、数字は二重に読ませない */}
+      {/* 読み上げる名前は画面に出さない文で付け、見た目の数字は二重に読ませない。
+          aria-label にすると、見える数字が名前に含まれない（音声入力で「7」と言っても押せない）と判定される */}
+      <span className={styles.srOnly}>通知（未読{unread}件）</span>
       {unread > 0 && <span className={styles.count} aria-hidden>{unread > 99 ? "99+" : unread}</span>}
     </Link>
   );
