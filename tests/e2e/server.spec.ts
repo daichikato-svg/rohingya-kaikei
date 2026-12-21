@@ -85,6 +85,21 @@ test("同時に10回送っても、振込と入金は1回しか計上されな�
   const target = sql("select id from public.collection_members");
   await Promise.all(Array.from({ length: 10 }, () => api.rpc("confirm_collection_payment", { p_id: target })));
   expect(sql("select source, count(*), sum(signed_amount) from public.accounting_transactions group by 1 order by 1")).toBe("collection|1|500\nexpense_payment|1|1200");
+
+  // 同じキー（同じ画面からの二重送信）を同時に10回送っても、収入と徴収依頼は1つだけ。どれも同じ記録を返す
+  const income = sql("select id from public.categories where kind = 'income' order by sort_order limit 1");
+  const incomes = await Promise.all(Array.from({ length: 10 }, () => api.rpc("create_manual_entry", { p_direction: "income", p_category: income, p_title: "同時送信", p_date: todayJst(), p_amount: 3000, p_note: null, p_key: "concurrent-income" })));
+  expect(incomes.filter((r) => r.error)).toHaveLength(0);
+  expect(new Set(incomes.map((r) => r.data)).size).toBe(1);
+  const collections = await Promise.all(Array.from({ length: 10 }, () => api.rpc("create_collection", { p_purpose: purpose, p_date: todayJst(), p_amount: 500, p_remit_to: "現金", p_note: null, p_users: [MEMBER2], p_key: "concurrent-collection-2" })));
+  expect(collections.filter((r) => r.error)).toHaveLength(0);
+  expect(new Set(collections.map((r) => r.data)).size).toBe(1);
+  expect(sql("select count(*) from public.collection_requests where idempotency_key = 'concurrent-collection-2'")).toBe("1");
+  // 同じ取引を同時に10回取り消しても、取消は1回だけ
+  const txn = sql("select id from public.accounting_transactions where source = 'manual_income'");
+  const reversals = await Promise.all(Array.from({ length: 10 }, () => api.rpc("reverse_transaction", { p_id: txn, p_reason: "同時の取消" })));
+  expect(reversals.filter((r) => !r.error)).toHaveLength(1);
+  expect(sql("select source, count(*), sum(signed_amount) from public.accounting_transactions group by 1 order by 1")).toBe("manual_income|1|3000\ncollection|1|500\nexpense_payment|1|1200\nreversal|1|-3000");
 });
 
 test("口座番号は DB にも操作履歴にも平文で残らない", async () => {
