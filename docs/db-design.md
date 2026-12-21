@@ -386,6 +386,7 @@
 - 期首残高：`opening_balances` の年度期首残高 ＋ 期間開始月より前の同年度の現金収支。
 - 年度の判定には `fiscal_year_rules` を使う（変更は次年度から適用）。
 - 概要・収支・会計報告・グラフはすべて `report_summary`（と内訳用の関数）を呼ぶ。
+- 残高の計算（`private.balance_through`・`balance_before`）は `plan_cache_mode = force_custom_plan` で毎回その引数の計画を使う（汎用の計画だと日付の索引を使えず、5年分の台帳で年度の報告に約1秒かかったため。2026-12-21、`docs/performance.md`）。
 
 ## RLS の方針（概要）
 
