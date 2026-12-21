@@ -49,7 +49,8 @@ export function NotificationBell({ unread }: { unread: number }) {
   return (
     <Link href="/notifications" className={cn(styles.bell, active && styles.bellActive)} aria-label={`通知（未読${unread}件）`} aria-current={active ? "page" : undefined}>
       <Bell aria-hidden />
-      {unread > 0 && <span className={styles.count}>{unread > 99 ? "99+" : unread}</span>}
+      {/* 件数はリンクの名前（aria-label）で読み上げるので、数字は二重に読ませない */}
+      {unread > 0 && <span className={styles.count} aria-hidden>{unread > 99 ? "99+" : unread}</span>}
     </Link>
   );
 }

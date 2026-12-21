@@ -24,28 +24,19 @@ async function check(page: Page, path: string) {
     .map((v) => `${path} [${v.impact}] ${v.id}: ${v.help}\n${v.nodes.slice(0, 5).map((n) => `    ${n.target.join(" ")} ${n.failureSummary?.split("\n").slice(1).join(" ") ?? ""}`).join("\n")}`);
 }
 
-test("会員の画面", async () => {
-  test.setTimeout(120_000);
+// 1つの画面で失敗しても残りの画面を検査して、違反をまとめて出す
+test("会員・会計管理・ログイン・認証コード・404 の画面", async ({ page, browser }) => {
+  test.setTimeout(300_000);
   const found: string[] = [];
   for (const path of data.memberPaths) found.push(...(await check(data.member, path)));
-  expect(found, "重大な違反がない").toEqual([]);
-});
-
-test("会計管理の画面", async () => {
-  test.setTimeout(180_000);
-  const found: string[] = [];
-  for (const path of data.treasuryPaths) found.push(...(await check(data.admin, path)));
-  expect(found, "重大な違反がない").toEqual([]);
-});
-
-test("ログイン・認証コード・404", async ({ page, browser }) => {
-  const found: string[] = [];
-  for (const path of ["/login", "/login?error=domain", "/no-such-page", "/notify-email?token=broken"]) found.push(...(await check(page, path)));
   found.push(...(await check(data.member, "/expenses/00000000-0000-4000-8000-0000000000ff")));
+  for (const path of data.treasuryPaths) found.push(...(await check(data.admin, path)));
+  for (const path of ["/login", "/login?error=domain", "/no-such-page", "/notify-email?token=broken"]) found.push(...(await check(page, path)));
   const treasurer = await openAs(browser, "treasurer");
   await treasurer.goto("/treasury");
   await treasurer.waitForURL(/\/mfa/);
-  found.push(...(await check(treasurer, new URL(treasurer.url()).pathname + new URL(treasurer.url()).search)));
+  const url = new URL(treasurer.url());
+  found.push(...(await check(treasurer, url.pathname + url.search)));
   expect(found, "重大な違反がない").toEqual([]);
 });
 
