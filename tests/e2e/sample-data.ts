@@ -110,7 +110,7 @@ export async function buildSampleData(browser: Browser): Promise<SampleData> {
   await confirmDialog(treasurer, "作成して通知する");
   await treasurer.waitForURL(DETAIL);
   const collection = treasurer.url().split("/").pop()!;
-  const cm = sql(`select id from public.collection_members where collection_request_id = '${collection}' and member_id = '00000000-0000-4000-8000-000000000001'`);
+  const cm = sql(`select id from public.collection_members where collection_request_id = '${collection}' and user_id = '00000000-0000-4000-8000-000000000001'`);
   await member.goto(`/collections/${cm}`);
   await member.getByLabel("写真・ファイルから選ぶ").setInputFiles({ name: "shot.png", mimeType: "image/png", buffer: receipt });
   await toast(member, "添付しました");
