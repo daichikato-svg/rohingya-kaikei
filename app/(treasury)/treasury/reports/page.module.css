@@ -15,3 +15,6 @@
 .titleSub {
   @apply block text-xs font-normal text-muted-foreground;
 }
+.nowrap {
+  @apply whitespace-nowrap;
+}
