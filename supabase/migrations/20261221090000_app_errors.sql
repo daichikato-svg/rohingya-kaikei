@@ -46,7 +46,7 @@ declare
   v_admin uuid;
 begin
   if not coalesce(p_source ~ '^[A-Za-z0-9_. :/-]{1,100}$' and p_name ~ '^[A-Za-z0-9_.$-]{1,60}$' and v_code ~ '^[A-Za-z0-9_.-]{0,40}$'
-                  and char_length(v_path) <= 200 and v_path !~ '[[:space:]]', false) then
+                  and char_length(v_path) <= 200 and v_path !~ '[[:space:]@%]', false) then
     return;
   end if;
   -- 種類の数が想定を大きく超えたら、新しい種類は足さない（既存の行の件数は増やす）

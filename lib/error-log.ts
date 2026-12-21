@@ -15,7 +15,8 @@ const SOURCE = /^[A-Za-z0-9_. :/-]{1,100}$/;
 const NAME = /^[A-Za-z0-9_.$-]{1,60}$/;
 const CODE = /^[\w.-]{1,40}$/;
 const DIGEST = /^[\w-]{1,64}$/;
-const PATH = /^\/[\w\-./[\]()@~%]{0,199}$/;
+// メールアドレスや、% で符号化した値が残らないよう、@ と % は受け付けない
+const PATH = /^\/[\w\-./[\]()~]{0,199}$/;
 
 /** エラーから、記録してよい「種類」と「コード」だけを取り出す。合わない値は捨てる */
 export function describeError(e: unknown): { name: string; code: string | null } {

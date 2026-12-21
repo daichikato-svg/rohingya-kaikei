@@ -130,6 +130,8 @@ describe("捕まえられなかったエラー（instrumentation.ts の onReques
   it("パスからクエリと # 以降を除き、パスの形でなければ残さない", () => {
     expect(cleanPath("/treasury/settings?x=a@keio.jp#y")).toBe("/treasury/settings");
     expect(cleanPath("https://example.com/")).toBeNull();
+    expect(cleanPath("/files/a@keio.jp")).toBeNull();
+    expect(cleanPath("/x/a%40keio.jp")).toBeNull();
     expect(cleanPath("/a b")).toBeNull();
     expect(cleanPath(null)).toBeNull();
   });

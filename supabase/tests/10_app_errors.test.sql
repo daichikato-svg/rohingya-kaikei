@@ -55,6 +55,7 @@ select lives_ok($$select record_app_error('x', 'bad name a@keio.jp')$$, '形の�
 select lives_ok($$select record_app_error(null, 'Error')$$, '処理名がなくても例外を出さない');
 select lives_ok($$select record_app_error('x', 'Error', 'code with space')$$, '形の合わないコードでも例外を出さない');
 select lives_ok($$select record_app_error('x', 'Error', null, '/a b')$$, '形の合わないパスでも例外を出さない');
+select lives_ok($$select record_app_error('x', 'Error', null, '/files/a@keio.jp')$$, 'メールアドレスの入ったパスでも例外を出さない');
 select is((select count(*)::int from app_errors where source in ('x') or source is null), 0, '形の合わない値は記録しない');
 select record_app_error('x2', 'Error', null, null, 'a@keio.jp');
 select is((select digests from app_errors where source = 'x2'), '{}'::text[], 'メールアドレスのような番号は残さない');
