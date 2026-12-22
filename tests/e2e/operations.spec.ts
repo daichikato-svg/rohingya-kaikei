@@ -354,6 +354,42 @@ test("会計担当者は管理者の通知先を直せず、送れなかった�
   await expect(treasurer.getByLabel("新しい通知先")).toBeVisible();
 });
 
+test("管理者は、想定外のエラーの記録を見て、確認済みにできる", async () => {
+  // サーバーが記録したのと同じ形の行を、DB 関数で用意する（service_role の代わりに postgres で呼ぶ）
+  sql(`select public.record_app_error('e2e.save', 'TypeError', 'ECONNRESET');
+       select public.record_app_error('e2e.save', 'TypeError', 'ECONNRESET');
+       select public.record_app_error('request.render', 'Error', null, '/treasury/e2e/[id]?q=x', '2468013579');`);
+  // 会計担当者は、設定から開けず、直接開いても見られない
+  await treasurer.goto("/treasury/settings");
+  await expect(treasurer.getByRole("link", { name: "エラーの記録" })).toHaveCount(0);
+  await treasurer.goto("/treasury/settings/errors");
+  await expect(treasurer.getByText("e2e.save")).toHaveCount(0);
+
+  await admin.goto("/treasury/settings");
+  await admin.getByRole("link", { name: "エラーの記録" }).click();
+  await admin.waitForURL("**/treasury/settings/errors");
+  const saved = admin.getByRole("row").filter({ hasText: "e2e.save" });
+  await expect(saved).toContainText("ECONNRESET");
+  const rendered = admin.getByRole("row").filter({ hasText: "request.render" });
+  await expect(rendered).toContainText("/treasury/e2e/[id]");
+  await expect(rendered).toContainText("2468013579");
+  expect(await admin.content()).not.toContain("q=x");
+
+  // 1行ずつ確認済みにできる
+  await saved.getByRole("button", { name: "確認済みにする", exact: true }).click();
+  await toast(admin, "1種類のエラーを確認済みにしました");
+  await expect(saved.getByText("確認済み", { exact: true })).toBeVisible();
+  // まとめて確認済みにできる
+  // ほかのテストの途中で記録されたエラーも含めて、まとめて確認済みにする
+  await admin.getByRole("button", { name: "すべて確認済みにする", exact: true }).click();
+  await confirmDialog(admin, "確認済みにする");
+  await expect(admin.getByText("確認していないエラーはありません。")).toBeVisible();
+  await expect(admin.getByRole("button", { name: "確認済みにする", exact: true })).toHaveCount(0);
+
+  await admin.goto("/treasury/settings/audit");
+  await expect(admin.getByRole("cell", { name: "エラーの記録を確認済みにする" }).first()).toBeVisible();
+});
+
 test("管理者が1人のときは注意を出し、最後の管理者は外せず、会員の画面から管理者を増やせる", async () => {
   const shortage = (p: Page) => p.getByText("管理者が1人です", { exact: true });
   await treasurer.goto("/treasury");

@@ -342,7 +342,7 @@ test("iPhone の幅で横スクロールが出ない", async () => {
     await member.goto(path);
     await expectNoHorizontalScroll(member);
   }
-  for (const path of ["", "/notices", "/expenses", "/collections", "/collections/new", "/members", "/reports?mode=year", "/ledger", "/settings", "/settings/audit", "/settings/images"]) {
+  for (const path of ["", "/notices", "/expenses", "/collections", "/collections/new", "/members", "/reports?mode=year", "/ledger", "/settings", "/settings/audit", "/settings/images", "/settings/errors"]) {
     await admin.goto(`/treasury${path}`);
     await expectNoHorizontalScroll(admin);
   }

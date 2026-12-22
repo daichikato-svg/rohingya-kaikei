@@ -91,6 +91,26 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"app_errors": {
+                  Row: {
+                    "acknowledged_at": string | null,"acknowledged_by": string | null,"code": string,"count": number,"digests": string[],"error_name": string,"first_seen_at": string,"id": string,"last_seen_at": string,"new_count": number,"path": string,"source": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "acknowledged_at"?: string | null,"acknowledged_by"?: string | null,"code"?: string,"count"?: number,"digests"?: string[],"error_name": string,"first_seen_at"?: string,"id"?: string,"last_seen_at"?: string,"new_count"?: number,"path"?: string,"source": string
+                  }
+                  Update: {
+                    "acknowledged_at"?: string | null,"acknowledged_by"?: string | null,"code"?: string,"count"?: number,"digests"?: string[],"error_name"?: string,"first_seen_at"?: string,"id"?: string,"last_seen_at"?: string,"new_count"?: number,"path"?: string,"source"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "app_errors_acknowledged_by_fkey"
+      columns: ["acknowledged_by"]
+isOneToOne: false
+      referencedRelation: "profiles"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"app_settings": {
                   Row: {
                     "allow_self_approval": boolean,"expense_deadline_months": number,"id": number,"receipt_retention_years": number,"updated_at": string,"updated_by": string | null
@@ -577,7 +597,10 @@ isOneToOne: true
             [_ in never]: never
           }
           Functions: {
-            "approve_expense":
+            "ack_app_errors":
+{ Args: { "p_ids"?: (string)[] }; Returns: number
+                           },
+"approve_expense":
 { Args: { "p_amount": number,"p_id": string,"p_reason": string,"p_revision": number }; Returns: undefined
                            },
 "approve_login_email_change":
@@ -699,6 +722,11 @@ isOneToOne: true
 "is_treasurer":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"list_app_errors":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "acknowledged_at": string,"code": string,"count": number,"digests": (string)[],"error_name": string,"first_seen_at": string,"id": string,"last_seen_at": string,"new_count": number,"path": string,"source": string
+            }[]
+                           },
 "list_archivable_images":
 { Args: Record<PropertyKey, never>; Returns: {
               "base_date": string,"bucket": string,"kind": string,"label": string,"path": string
@@ -746,11 +774,17 @@ isOneToOne: true
 "note_upload_request":
 { Args: { "p_actor": string }; Returns: undefined
                            },
+"purge_old_app_errors":
+{ Args: Record<PropertyKey, never>; Returns: number
+                           },
 "purge_old_emails":
 { Args: Record<PropertyKey, never>; Returns: number
                            },
 "purge_old_notifications":
 { Args: Record<PropertyKey, never>; Returns: number
+                           },
+"record_app_error":
+{ Args: { "p_code"?: string,"p_digest"?: string,"p_name": string,"p_path"?: string,"p_source": string }; Returns: undefined
                            },
 "record_expense_payment":
 { Args: { "p_amount": number,"p_id": string,"p_key": string,"p_paid_on": string }; Returns: undefined

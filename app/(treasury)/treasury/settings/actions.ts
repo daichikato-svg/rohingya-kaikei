@@ -47,3 +47,9 @@ export const purgeUnregisteredFiles = defineAction("admin", z.object({}), async 
   if (failed) throw new UserError("一部のファイルを削除できませんでした。もう一度お試しください");
   return { message: `${count}件のファイルを削除しました` };
 });
+
+export const ackAppErrors = defineAction("admin", z.object({ id: optionalId }), async (v) => {
+  // id がなければ、確認していないものをすべて確認済みにする。操作履歴は DB 関数が残す
+  const count = await rpc("ack_app_errors", { p_ids: v.id ? [v.id] : null });
+  return { message: count ? `${count}種類のエラーを確認済みにしました` : "確認していないエラーはありません" };
+});

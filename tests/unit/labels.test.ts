@@ -31,3 +31,8 @@ it("操作履歴に出てくる対象には、画面の言葉がある", () => {
 it("古い画像を外した操作（#100）には、操作履歴の言葉がある", () => {
   expect(auditLabel["images.archive"]).toBe("古い画像を保存先から外す");
 });
+
+it("エラーの記録を確認済みにした操作には、操作履歴の言葉がある", () => {
+  expect(auditLabel["app_errors.ack"]).toBeTruthy();
+  expect(auditTable.app_errors).toBe("エラーの記録");
+});
