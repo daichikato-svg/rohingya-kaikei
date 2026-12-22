@@ -35,7 +35,8 @@ insert into service_only values
   ('can_attach_proof(uuid,uuid)'), ('register_proof(uuid,uuid,text)'), ('register_manual_receipt(uuid,uuid,text)'),
   ('is_registered_file(text,text)'), ('claim_emails(integer)'), ('finish_email(uuid,text,text)'),
   ('note_upload_request(uuid)'), ('purge_old_emails()'), ('purge_old_notifications()'),
-  ('log_mfa_change(uuid,uuid,text)'), ('mark_images_backed_up(text[])');
+  ('log_mfa_change(uuid,uuid,text)'), ('mark_images_backed_up(text[])'),
+  ('record_app_error(text,text,text,text,text)'), ('purge_old_app_errors()');
 
 -- (a) security definer の関数は search_path を固定している（呼び出し側のスキーマにすり替えられないように）
 select is(
