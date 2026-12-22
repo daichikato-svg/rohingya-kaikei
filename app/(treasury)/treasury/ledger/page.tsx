@@ -58,8 +58,8 @@ export default async function LedgerPage({ searchParams }: { searchParams: Searc
       <Card title="会計台帳">
         <DataTable rows={rows} rowKey={(r) => r.id} empty={filtered ? "条件に合う取引はありません" : "取引はまだありません"} columns={[
           { label: "日付", cell: (r) => dateText(r.txn_date) },
-          { label: "内容", cell: (r) => <Link href={`/treasury/ledger/${r.id}`}><strong>{txnTitle(r)}</strong></Link> },
-          { label: "区分", cell: (r) => r.categories.name },
+          { label: "内容", mobile: "title", cell: (r) => <Link href={`/treasury/ledger/${r.id}`}><strong>{txnTitle(r)}</strong></Link> },
+          { label: "区分", mobile: "hidden", cell: (r) => r.categories.name },
           { label: "種類", cell: (r) => <Row>{sourceLabel[r.source]}{r.source !== "reversal" && reversed.has(r.id) && <Badge>取消・訂正済み</Badge>}</Row> },
           { label: "収入", numeric: true, cell: (r) => (r.direction === "income" ? yenText(r.signed_amount) : null) },
           { label: "支出", numeric: true, cell: (r) => (r.direction === "expense" ? yenText(r.signed_amount) : null) },
