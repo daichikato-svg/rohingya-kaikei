@@ -144,10 +144,62 @@ update expense_requests set created_at = '2025-03-31 15:30:00+00' where id = (se
 select register_receipt(pg_temp.uid('m1'), v, pg_temp.uid('m1') || '/' || v || '/' || k || '.jpg', 'image/jpeg', 100, k || '.jpg') from ctx where k in ('r5', 'r6');
 select mark_images_backed_up(array(select 'receipts/' || pg_temp.uid('m1') || '/' || v || '/' || k || '.jpg' from ctx where k in ('r5', 'r6')));
 select pg_temp.at('2026-04-01');
--- DB の時刻帯（UTC）で日付にしているため、日本時間の0時〜9時に作った下書きは前日（前年度）の扱いになる
-select todo('#105：下書きの画像の基準日（created_at::date）が日本時間でない', 2);
 select is(pg_temp.names('list_expired_images'), 'r1', '日本時間 2023年4月1日 0:30 に作った下書きの画像は、2026年4月1日にはまだ保管期間内');
 select is(pg_temp.names('list_archivable_images'), 'r1,r2,r3,r5', '日本時間 2025年4月1日 0:30 に作った下書きの画像（2025年度）は、2026年4月1日にはまだ外せない');
+
+-- #106：画像の一覧は「境目の日付」を1回だけ計算する形に書き換えた。画像ごとに年度の関数で判定していた前の形と、
+-- 年度の境目の前後の「今日」で結果が同じこと。年度の始まりの月を変えた場合と、保管年数を変えた場合も比べる
+create function pg_temp.old_cond(p_base date, p_kind text) returns boolean language sql stable as $$
+  select case p_kind
+    when 'expired' then public.fiscal_year_end(public.fiscal_year_of(p_base))
+                        + make_interval(years => (select receipt_retention_years from public.app_settings where id = 1)) < private.today()
+    else public.fiscal_year_of(p_base) < public.fiscal_year_of(private.today()) - 1 end
+$$;
+-- 一覧の条件を外した全件（基準日つき）と、新しい関数の結果を比べる
+create function pg_temp.image_diffs(p_days date[]) returns text[] language plpgsql as $$
+declare d date; v text[] := '{}'; n text[];
+begin
+  foreach d in array p_days loop
+    perform pg_temp.at(d);
+    select array_agg(d || ' ' || x) into n from (
+      (select 'expired ' || path from private.expired_images()
+       except select 'expired ' || path from pg_temp.all_images() a where pg_temp.old_cond(a.base_date, 'expired'))
+      union all
+      (select 'expired+ ' || path from pg_temp.all_images() a where pg_temp.old_cond(a.base_date, 'expired') and a.purged = false
+       except select 'expired+ ' || path from private.expired_images())
+      union all
+      (select 'archivable ' || path from private.archivable_images()
+       except select 'archivable ' || path from pg_temp.all_images() a where pg_temp.old_cond(a.base_date, 'archivable'))
+      union all
+      (select 'archivable+ ' || path from pg_temp.all_images() a where pg_temp.old_cond(a.base_date, 'archivable') and a.archivable_state
+       except select 'archivable+ ' || path from private.archivable_images())) s(x);
+    v := v || coalesce(n, '{}');
+  end loop;
+  return v;
+end $$;
+create function pg_temp.all_images() returns table (path text, base_date date, purged boolean, archivable_state boolean) language sql stable as $$
+  select e.storage_path, coalesce(r.used_on, (r.created_at at time zone 'Asia/Tokyo')::date), e.purged_at is not null,
+    e.backed_up_at is not null and e.archived_at is null and e.purged_at is null
+  from public.expense_receipts e join public.expense_requests r on r.id = e.request_id
+  union all
+  select m.report_attachment_path, c.activity_date, m.attachment_purged_at is not null,
+    m.attachment_backed_up_at is not null and m.attachment_archived_at is null and m.attachment_purged_at is null
+  from public.collection_members m join public.collection_requests c on c.id = m.collection_request_id where m.report_attachment_path is not null
+  union all
+  select x.receipt_path, x.paid_on, x.receipt_purged_at is not null,
+    x.receipt_backed_up_at is not null and x.receipt_archived_at is null and x.receipt_purged_at is null
+  from public.manual_expenses x where x.receipt_path is not null
+$$;
+create temp table days as
+  select array_agg(d::date order by d) as a from (
+    select g + o * interval '1 day' as d from generate_series('2023-01-01'::date, '2031-12-01', '1 month') g, unnest(array[-1, 0]) o) s;
+select ok((select count(*) from pg_temp.all_images()) >= 6, '前提：比べる画像がある');
+select is(pg_temp.image_diffs((select a from days)), '{}'::text[], '画像の一覧：毎月の1日と前日（2023〜2031年）で、前の判定と同じ');
+update app_settings set receipt_retention_years = 1 where id = 1;
+select is(pg_temp.image_diffs((select a from days)), '{}'::text[], '画像の一覧：保管年数を1年にしても前の判定と同じ');
+update app_settings set receipt_retention_years = 3 where id = 1;
+insert into fiscal_year_rules (effective_from_year, start_month) values (2026, 1);
+select is(pg_temp.image_diffs((select a from days)), '{}'::text[], '画像の一覧：2026年度から年度の始まりを1月に変えても前の判定と同じ');
 
 select * from finish();
 rollback;
