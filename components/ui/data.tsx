@@ -54,7 +54,8 @@ export function Alert({ tone = "info", title, children }: { tone?: "info" | "war
 export function List({ children }: { children: ReactNode }) {
   return <ul className={styles.list}>{children}</ul>;
 }
-export function ListLink({ href, title, meta, aside, badge, unread, prefetch }: { href: string; title: ReactNode; meta?: ReactNode; aside?: ReactNode; badge?: ReactNode; unread?: boolean; prefetch?: boolean }) {
+/** asideNote は aside（金額など）の下に小さく添える文 */
+export function ListLink({ href, title, meta, aside, asideNote, badge, unread, prefetch }: { href: string; title: ReactNode; meta?: ReactNode; aside?: ReactNode; asideNote?: ReactNode; badge?: ReactNode; unread?: boolean; prefetch?: boolean }) {
   return (
     <li>
       <Link href={href} prefetch={prefetch} className={cn(styles.item, unread && styles.unread)}>
@@ -64,6 +65,7 @@ export function ListLink({ href, title, meta, aside, badge, unread, prefetch }: 
         </span>
         <span className={styles.itemAside}>
           {aside && <span className={styles.amount}>{aside}</span>}
+          {asideNote && <span className={styles.itemMeta}>{asideNote}</span>}
           {badge}
         </span>
       </Link>
