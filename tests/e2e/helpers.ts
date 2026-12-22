@@ -3,7 +3,7 @@ import { createHmac } from "node:crypto";
 import { loadEnvFile } from "node:process";
 import { createServerClient } from "@supabase/ssr";
 import { createClient } from "@supabase/supabase-js";
-import type { Browser, Page } from "@playwright/test";
+import type { Browser, BrowserContextOptions, Page } from "@playwright/test";
 
 loadEnvFile(".env.local");
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
@@ -11,12 +11,12 @@ const apikey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
 if (!/127\.0\.0\.1|localhost/.test(url)) throw new Error("E2E はローカルの Supabase に対してだけ実行できます");
 
 /** Google ログインの代わりに、seed の会員のセッションを Cookie に入れる */
-export async function openAs(browser: Browser, who: "member1" | "member2" | "treasurer" | "admin"): Promise<Page> {
+export async function openAs(browser: Browser, who: "member1" | "member2" | "treasurer" | "admin", options?: BrowserContextOptions): Promise<Page> {
   const jar: { name: string; value: string }[] = [];
   const supabase = createServerClient(url, apikey, { cookies: { getAll: () => [], setAll: (l) => void jar.push(...l) } });
   const { error } = await supabase.auth.signInWithPassword({ email: `test-${who}@keio.jp`, password: "local-test-only" });
   if (error) throw error;
-  const context = await browser.newContext();
+  const context = await browser.newContext(options);
   await context.addCookies(jar.map(({ name, value }) => ({ name, value, domain: "localhost", path: "/" })));
   return context.newPage();
 }

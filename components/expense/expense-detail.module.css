@@ -35,7 +35,14 @@
   @apply w-full truncate text-xs text-muted-foreground;
 }
 .summary {
-  @apply flex min-h-11 cursor-pointer items-center text-sm font-medium text-primary;
+  @apply flex min-h-11 cursor-pointer items-center gap-2 text-sm font-medium text-primary;
+}
+/* display: flex にすると開閉の三角が消え、押せる場所に見えないので、矢印を付ける */
+.summary::after {
+  @apply size-2 -translate-y-0.5 rotate-45 border-r-2 border-b-2 border-current transition-transform content-[''];
+}
+details[open] > .summary::after {
+  @apply translate-y-0.5 -rotate-135;
 }
 
 .history {

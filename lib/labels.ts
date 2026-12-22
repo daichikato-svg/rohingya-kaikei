@@ -79,6 +79,7 @@ export const auditLabel: Record<string, string> = {
   "images.purge": "保管期間を過ぎた画像の削除",
   "images.purge_unregistered": "登録されなかったファイルの削除",
   "images.archive": "古い画像を保存先から外す",
+  "app_errors.ack": "エラーの記録を確認済みにする",
   "mfa.enroll": "認証アプリの登録",
   "mfa.remove": "認証アプリの登録の削除",
   "mfa.reset": "認証アプリの登録の解除（管理者）",
@@ -87,6 +88,7 @@ export const auditLabel: Record<string, string> = {
 /** 操作履歴の対象（テーブル名）を、画面の言葉にする */
 export const auditTable: Record<string, string> = {
   accounting_transactions: "会計台帳の取引",
+  app_errors: "エラーの記録",
   app_settings: "設定",
   bank_accounts: "口座情報",
   categories: "区分",

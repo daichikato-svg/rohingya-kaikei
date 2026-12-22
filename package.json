@@ -14,7 +14,8 @@
     "test:db": "supabase db reset && supabase test db",
     "test:backup": "scripts/test-backup.sh",
     "test:e2e": "playwright test",
-    "test:e2e:webkit": "scripts/e2e-webkit.sh"
+    "test:e2e:webkit": "scripts/e2e-webkit.sh",
+    "test:screenshots": "SCREENSHOTS=1 playwright test"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",
@@ -35,6 +36,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.66.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^24.19.5",

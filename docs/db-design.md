@@ -482,3 +482,56 @@
   - 外した画像を開くと案内が出ること
 - バックアップのテスト（`npm run test:backup`）：送ったあとに `backed_up_at` が入ること、`restore-files.sh --to` で手元に取り出せること
 - マイグレーション：`supabase/migrations/20261220130848_archive_old_images.sql`。pgTAP：`supabase/tests/09_archive_images.test.sql`
+
+## 想定外のエラーの記録（2026-12-21 確定）
+
+Vercel の無料プランのログは1時間しか残らないので、想定外のエラーを DB に残し、管理者が設定 →「エラーの記録」（`/treasury/settings/errors`）で見る。外部のサービス（Sentry など）は使わない。
+
+### 残すもの・残さないもの
+
+- 残す：処理名、エラーの種類（`Error.name`）、コード（`code` か `status`。英数字と `_.-` の40文字まで）、画面のパス（ルートの形。クエリと `#` 以降は除く）、エラー番号（digest）、件数、最初と最後の発生日時。
+- 残さない：メッセージ本文、スタックトレース、利用者の入力、口座番号、トークン、メールアドレス、リクエストのヘッダー。`lib/log.ts` の `logUnexpected` と同じ方針。値の形はサーバー（`lib/error-log.ts`）と DB 関数・検査制約の両方で確かめ、合わない値は捨てる。
+
+### テーブル
+
+**app_errors**（RLS 有効。ポリシーなし、`anon`・`authenticated` の権限なし。読み書きは下の DB 関数だけ）
+
+| 列 | 型 | 内容 |
+| --- | --- | --- |
+| id | uuid PK | |
+| source | text | 処理名（`logUnexpected` の `where`、`rpc.<関数名>`、`request.render` / `request.action` / `request.route` / `request.proxy`） |
+| error_name | text | エラーの種類 |
+| code | text（既定 `''`） | コード |
+| path | text（既定 `''`） | 画面のパス。`onRequestError` の `routePath`（`/treasury/members/[id]` のような形。ID は入らない） |
+| digests | text[]（5つまで） | エラー番号。新しいものから5つ |
+| count | integer | 合計の件数 |
+| new_count | integer | 最後に確認済みにしてからの件数 |
+| first_seen_at / last_seen_at | timestamptz | 最初と最後の発生日時 |
+| acknowledged_at / acknowledged_by | timestamptz / uuid null | 最後に確認済みにした日時と管理者 |
+
+- 一意制約 `(source, error_name, code, path)`。同じものは1行にまとめて件数を増やす（upsert）。指示では「処理名＋種類＋コード」だが、画面の表示で起きたエラーは処理名がすべて `request.render` になるため、画面のパスも含める。
+- 種類が1000行を超えたら、新しい種類は足さない（既存の行の件数は増やす）。行が増え続けないため。
+- **private.app_error_alerts**（day date PK）：管理者に知らせた日（日本時間）。同じ日に2回知らせないため。
+
+### DB関数（security definer）
+
+| 関数 | 呼べる人 | 内容 |
+| --- | --- | --- |
+| `record_app_error(p_source, p_name, p_code, p_path, p_digest)` | service_role だけ（サーバー） | 1件記録する（upsert）。形の合わない値は例外を出さずに無視する。記録のあと、確認していないエラー（最後の発生が24時間以内の行の `new_count` の合計）が10件以上なら、その日に1回だけ、利用中の管理者全員にサイト内通知（`app_errors`、メールなし）を出す |
+| `list_app_errors()` | 管理者（aal2） | 最後の発生の新しい順に200件 |
+| `ack_app_errors(p_ids uuid[] default null)` | 管理者（aal2） | 指定した行（null なら確認していないものすべて）の `new_count` を0にし、`acknowledged_at` を入れる。操作履歴（`app_errors.ack`、件数）に残す。同じエラーがまた起きると `new_count` が増え、「確認していない」に戻る |
+| `purge_old_app_errors()` | service_role だけ | 最後の発生から90日たった行と、90日より前の通知の記録を消す。`purge_old_emails` と同じく、送信待ちのメールを送り終えたときに呼ぶ |
+
+### アプリ
+
+- `lib/error-log.ts`：`recordAppError`（service_role で `record_app_error` を呼ぶ。失敗しても例外を出さず、`console.error` にコードだけ書く。`logUnexpected` は呼ばないので、記録の失敗が記録を呼んで繰り返すことはない）、`scheduleAppError`（`after` で応答のあとに記録する。リクエストの外ではその場で始める）。
+- `logUnexpected` と `logRpcFailure`（DB 関数の想定外の失敗。`toUserError` も使う）から記録する。権限がない（42501）のは、ログインが切れたときなどにも起きるので記録しない。
+- `instrumentation.ts` の `onRequestError`：Server Component（error.tsx に来るもの）・Route Handler・Server Action・proxy で捕まえられなかったエラーを、digest と一緒に記録する（Node.js のときだけ）。
+- 画面：設定 →「管理」→「エラーの記録」（管理者・aal2）。一覧（最後の発生、件数、処理名、種類、コード、画面、エラー番号、最初の発生）と、行ごと・まとめての「確認済みにする」。
+
+### テスト
+
+- 単体（`tests/unit/error-log.test.ts`）：本文やメールアドレスを送らないこと、記録の失敗で元の処理が止まらないこと、記録が再帰しないこと、`onRequestError` が digest とルートの形だけを送ること。
+- pgTAP（`supabase/tests/10_app_errors.test.sql`）：権限、upsert、90日での削除、通知が1日1回だけであること、確認済みと操作履歴。
+- E2E：エラーの記録の画面が開けること、確認済みにできること。
+- マイグレーション：`supabase/migrations/20261221090000_app_errors.sql`

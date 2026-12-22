@@ -17,6 +17,12 @@ import styles from "./page.module.css";
 
 export const metadata: Metadata = { title: "会計報告" };
 
+/** 「（2026年4月〜2027年3月）」を「〜」のあとでだけ折り返せるようにする */
+function periodParts(title: string) {
+  const [from, to] = `（${title.split("（")[1]}`.split("〜");
+  return <><span className={styles.nowrap}>{from}〜</span><wbr /><span className={styles.nowrap}>{to}</span></>;
+}
+
 export default async function ReportsPage({ searchParams }: { searchParams: Search }) {
   await requireTreasurer();
   const p = await readPeriod(await readSearch(searchParams));
@@ -50,7 +56,8 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
       ) : (
         <div className={styles.switcher}>
           <Button asChild variant="outline" size="sm"><Link href={toQuery({ ...base, ...p.prev })}>← {p.mode === "month" ? "前月" : "前年度"}</Link></Button>
-          <strong>{p.title}</strong>
+          {/* 年次は「（2026年4月〜2027年3月）」を2行目にして、スマホで「4」と「月」の間などで折り返さないようにする */}
+          <strong>{p.title.split("（")[0]}{p.title.includes("（") && <span className={styles.titleSub}>{periodParts(p.title)}</span>}</strong>
           <Button asChild variant="outline" size="sm"><Link href={toQuery({ ...base, ...p.next })}>{p.mode === "month" ? "翌月" : "翌年度"} →</Link></Button>
         </div>
       )}
