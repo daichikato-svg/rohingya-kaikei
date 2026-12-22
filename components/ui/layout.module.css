@@ -51,6 +51,10 @@
 .muted {
   @apply text-sm leading-relaxed text-muted-foreground;
 }
+/* 説明文の中のリンクは、ただの文字と見分けられるよう下線を付け、押しやすい高さにする */
+.muted a {
+  @apply inline-block min-h-6 underline underline-offset-4 hover:text-foreground;
+}
 .userText {
   @apply text-sm leading-relaxed break-words whitespace-pre-wrap;
 }

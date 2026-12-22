@@ -12,3 +12,9 @@
 .range button {
   @apply col-span-2 sm:col-span-1;
 }
+.titleSub {
+  @apply block text-xs font-normal text-muted-foreground;
+}
+.nowrap {
+  @apply whitespace-nowrap;
+}

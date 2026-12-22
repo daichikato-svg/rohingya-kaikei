@@ -66,3 +66,6 @@ credentials*.json
 .claude/settings.local.json
 .idea/
 Thumbs.db
+
+# 画面の目視確認用のスクリーンショット（CI の artifact に上げる）
+/screenshots/
