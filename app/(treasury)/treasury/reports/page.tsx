@@ -89,7 +89,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Sear
         </Card>
         {p.from !== p.to && (
           <Card title="月ごとの内訳">
-            <DataTable rows={s.months} rowKey={(m) => m.month} empty="" columns={[
+            <DataTable mobileTable rows={s.months} rowKey={(m) => m.month} empty="" columns={[
               { label: "月", cell: (m) => monthText(m.month) },
               { label: "収入", numeric: true, cell: (m) => yenText(m.income) },
               { label: "支出", numeric: true, cell: (m) => yenText(m.expense) },

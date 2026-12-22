@@ -40,13 +40,13 @@ export default async function AuditPage({ searchParams }: { searchParams: Search
         <FilterItem label="終了日"><Input type="date" name="to" defaultValue={q.to} /></FilterItem>
       </Filter>
       <Card>
-        <DataTable rows={rows} rowKey={(r) => String(r.id)} empty={filtered ? "条件に合う操作履歴はありません" : "操作履歴はまだありません"} columns={[
+        <DataTable more rows={rows} rowKey={(r) => String(r.id)} empty={filtered ? "条件に合う操作履歴はありません" : "操作履歴はまだありません"} columns={[
           { label: "日時", cell: (r) => dateTimeText(r.created_at) },
           { label: "操作者", cell: (r) => r.actor?.full_name ?? "システム" },
-          { label: "操作", cell: (r) => auditLabel[r.action] ?? r.action },
-          { label: "対象", cell: (r) => <AuditTarget table={r.target_table} id={r.target_id} /> },
-          { label: "変更前", cell: (r) => <span className={styles.values}>{values(r.before)}</span> },
-          { label: "変更後", cell: (r) => <span className={styles.values}>{values(r.after)}</span> },
+          { label: "操作", mobile: "title", cell: (r) => auditLabel[r.action] ?? r.action },
+          { label: "対象", mobile: "hidden", cell: (r) => <AuditTarget table={r.target_table} id={r.target_id} /> },
+          { label: "変更前", mobile: "hidden", cell: (r) => <span className={styles.values}>{values(r.before)}</span> },
+          { label: "変更後", mobile: "hidden", cell: (r) => <span className={styles.values}>{values(r.after)}</span> },
         ]} />
       </Card>
       <Pager page={page} hasNext={hasNext} href={(p) => toQuery({ ...q, page: String(p) })} />

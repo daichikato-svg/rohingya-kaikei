@@ -102,61 +102,108 @@
   @apply font-bold tabular-nums;
 }
 
+/* 表。PCでは横に並べた表、スマホ（.cards）では1行を1枚のカードにする */
 .table {
   @apply w-full border-collapse text-sm;
 }
-.table thead {
-  @apply sr-only;
-}
 .table tr {
-  @apply block border-b border-border py-3 last:border-b-0;
+  @apply border-b border-border last:border-b-0;
 }
-.table tbody,
+.table th {
+  @apply border-b border-border px-2 py-2 text-left text-xs font-medium whitespace-nowrap text-muted-foreground;
+}
 .table td {
-  @apply block;
-}
-.table td {
-  @apply grid grid-cols-[7rem_minmax(0,1fr)] gap-3 py-1 break-words;
-}
-.table td::before {
-  content: attr(data-label);
-  @apply text-xs leading-5 text-muted-foreground;
+  @apply px-2 py-2.5 align-middle break-words;
 }
 .numeric {
   @apply tabular-nums;
 }
-/* スマホのカード表示では、中身が空のセル（台帳の収入の行の「支出」など）を見出しごと出さない */
-@media (width < 48rem) {
-  .table td:empty {
-    @apply hidden;
-  }
+.table th.numeric,
+.table td.numeric {
+  @apply text-right whitespace-nowrap;
+}
+/* 詳しく（スマホで隠した項目を開く）は、スマホのときだけ出す */
+.more {
+  @apply hidden;
 }
 
-@media (width >= 48rem) {
-  .table {
-    @apply table;
+@media (width < 48rem) {
+  .cards thead {
+    @apply sr-only;
   }
-  .table thead {
-    @apply not-sr-only table-header-group;
+  .cards tr {
+    @apply block py-3;
   }
-  .table tbody {
-    @apply table-row-group;
+  .cards tbody,
+  .cards td {
+    @apply block;
   }
-  .table tr {
-    @apply table-row;
+  .cards td {
+    @apply grid grid-cols-[7rem_minmax(0,1fr)] gap-3 px-0 py-1;
   }
-  .table th {
-    @apply border-b border-border px-2 py-2 text-left text-xs font-medium whitespace-nowrap text-muted-foreground;
+  .cards td.numeric {
+    @apply text-left whitespace-normal;
   }
-  .table td {
-    @apply table-cell px-2 py-2.5 align-middle;
+  .cards td::before {
+    content: attr(data-label);
+    @apply text-xs leading-5 text-muted-foreground;
   }
-  .table td::before {
+  /* 中身が空のセル（台帳の収入の行の「支出」など）を見出しごと出さない */
+  .cards td:empty {
+    @apply hidden;
+  }
+
+  /* 主な項目だけの1〜2行。1行目：title と金額、2行目：残りの項目（.meta）を小さく。.secondary は出さない */
+  .compact tr {
+    @apply flex flex-wrap items-baseline gap-x-3 gap-y-1;
+  }
+  .compact td {
+    @apply block p-0;
+  }
+  .compact td::before {
     content: none;
   }
-  .table th.numeric,
-  .table td.numeric {
-    @apply text-right whitespace-nowrap;
+  .compact td.title {
+    @apply order-1 flex min-w-0 flex-1 items-baseline justify-between gap-2 font-medium;
+  }
+  .compact td.numeric {
+    @apply order-2 ml-auto font-bold;
+  }
+  /* 1行目と2行目の区切り */
+  .compact tr::after {
+    content: "";
+    @apply order-3 basis-full;
+  }
+  .compact td.meta {
+    @apply order-4 text-xs text-muted-foreground;
+  }
+  .compact td.secondary {
+    @apply hidden;
+  }
+  .compact .more {
+    @apply block shrink-0 text-xs font-normal text-primary;
+  }
+  .compact .more summary {
+    @apply -my-2 cursor-pointer py-2;
+  }
+  /* 「詳しく」を開いた行は、隠した項目を「項目名：値」で出す */
+  .compact tr:has(.more[open]) td.secondary {
+    @apply order-5 grid basis-full grid-cols-[7rem_minmax(0,1fr)] gap-3 text-left whitespace-normal;
+  }
+  .compact tr:has(.more[open]) td.secondary::before {
+    content: attr(data-label);
+    @apply text-xs leading-5 text-muted-foreground;
+  }
+
+  /* スマホでも横に並べたままの小さな表（列の少ない表だけに使う） */
+  .fixed {
+    @apply text-xs;
+  }
+  .fixed th {
+    @apply px-1 whitespace-normal;
+  }
+  .fixed td {
+    @apply px-1 py-2;
   }
 }
 

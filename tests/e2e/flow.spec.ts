@@ -137,6 +137,12 @@ test("承認 → 分割して振込", async () => {
     await expect(treasurer.getByRole("cell", { name: `${Number(amount).toLocaleString()}円` })).toBeVisible();
     await expect(treasurer.getByText(status, { exact: true }).first()).toBeVisible();
   }
+  // 会員の一覧では、振込後は振込額を出し、減額前の申請額を小さく添える
+  for (const path of ["/expenses", "/"]) {
+    await member.goto(path);
+    await expect(member.getByText("8,000円", { exact: true }).first()).toBeVisible();
+    await expect(member.getByText("申請 8,680円", { exact: true }).first()).toBeVisible();
+  }
   await member.goto("/notifications");
   await expect(member.getByText("経費の振込が完了しました", { exact: true })).toBeVisible();
   // 通知を押すと対象の申請が開き、既読になる
