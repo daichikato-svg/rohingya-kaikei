@@ -47,10 +47,10 @@ export default async function MembersPage({ searchParams }: { searchParams: Sear
           rowKey={(r) => r.id}
           empty={filtered ? "条件に合う会員はいません" : "会員はまだいません"}
           columns={[
-            { label: "氏名", cell: (r) => <Link href={`/treasury/members/${r.id}`}><strong>{r.full_name}</strong></Link> },
-            { label: "学年・期", cell: (r) => [r.grade, r.cohort].filter(Boolean).join("・") || "—" },
+            { label: "氏名", mobile: "title", cell: (r) => <Link href={`/treasury/members/${r.id}`}><strong>{r.full_name}</strong></Link> },
+            { label: "学年・期", mobile: "hidden", cell: (r) => [r.grade, r.cohort].filter(Boolean).join("・") || "—" },
             { label: "権限", cell: (r) => roleLabel[r.user_roles?.role ?? "member"] },
-            { label: "口座", cell: (r) => (r.bank_accounts ? "登録済み" : "未登録") },
+            { label: "口座", mobile: "hidden", cell: (r) => (r.bank_accounts ? "登録済み" : "未登録") },
             { label: "状態", cell: (r) => <StatusBadge status={memberStatus[r.status]} /> },
           ]}
         />

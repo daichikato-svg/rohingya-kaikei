@@ -73,19 +73,45 @@ export function ListLink({ href, title, meta, aside, asideNote, badge, unread, p
   );
 }
 
-export type Column<T> = { label: string; cell: (row: T) => ReactNode; numeric?: boolean };
-/** PCでは表、スマホでは1行を1枚のカードとして表示する */
-export function DataTable<T>({ rows, columns, rowKey, empty }: { rows: T[]; columns: Column<T>[]; rowKey: (row: T) => string; empty: string }) {
+/**
+ * mobile：スマホでの見せ方（PCの表は変わらない）
+ * - "title"：1行目に大きく出す主な項目（詳細画面へのリンクなど）。金額（numeric）は1行目の右に出る
+ * - "hidden"：スマホでは出さない項目。詳細画面で見られるものだけにする（詳細画面がない表は DataTable の more を使う）
+ * どの列にも mobile がない表は、これまでどおり全項目を「項目名：値」で縦に並べる
+ */
+export type Column<T> = { label: string; cell: (row: T) => ReactNode; numeric?: boolean; mobile?: "title" | "hidden" };
+
+/**
+ * PCでは表、スマホでは1行を1枚のカードとして表示する。
+ * 列に mobile を付けると、スマホでは主な項目だけの1〜2行にする（1行目：title と金額、2行目：残りの項目を小さく）。
+ * more：行の詳細画面がない表で、スマホで隠した項目を「詳しく」を開いて見られるようにする。
+ * mobileTable：列の少ない表（月ごとの内訳など）を、スマホでも横に並べた表のまま出す。
+ */
+export function DataTable<T>({ rows, columns, rowKey, empty, more, mobileTable }: { rows: T[]; columns: Column<T>[]; rowKey: (row: T) => string; empty: string; more?: boolean; mobileTable?: boolean }) {
   if (!rows.length) return <Empty>{empty}</Empty>;
+  const compact = columns.some((c) => c.mobile);
+  const hasHidden = columns.some((c) => c.mobile === "hidden");
   return (
-    <table className={styles.table}>
+    <table className={cn(styles.table, mobileTable ? styles.fixed : styles.cards, compact && styles.compact)}>
       <thead>
         <tr>{columns.map((c) => <th key={c.label} scope="col" className={cn(c.numeric && styles.numeric)}>{c.label}</th>)}</tr>
       </thead>
       <tbody>
         {rows.map((row) => (
           <tr key={rowKey(row)}>
-            {columns.map((c) => <td key={c.label} data-label={c.label} className={cn(c.numeric && styles.numeric)}>{c.cell(row)}</td>)}
+            {columns.map((c) => (
+              <td key={c.label} data-label={c.label} className={cn(c.numeric && styles.numeric, compact && (c.mobile === "title" ? styles.title : c.mobile === "hidden" ? styles.secondary : !c.numeric && styles.meta))}>
+                {more && hasHidden && c.mobile === "title" ? (
+                  <>
+                    <span>{c.cell(row)}</span>
+                    {/* 開くと、同じ行の隠した項目を CSS で出す（:has） */}
+                    <details className={styles.more}>
+                      <summary>詳しく</summary>
+                    </details>
+                  </>
+                ) : c.cell(row)}
+              </td>
+            ))}
           </tr>
         ))}
       </tbody>
