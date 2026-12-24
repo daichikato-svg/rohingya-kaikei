@@ -1,0 +1,9 @@
+# GitHub Actions はコミットの SHA で固定している（タグを差し替えられても、別のコードが動かないようにするため）。
+# 新しい版が出たら、Dependabot が SHA とコメントの版を書き換える PR を develop に作る
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: develop
+    schedule:
+      interval: monthly

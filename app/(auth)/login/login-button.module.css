@@ -1,0 +1,8 @@
+@reference "../../globals.css";
+
+.google {
+  @apply h-12 gap-3 text-base font-bold;
+}
+.google svg {
+  @apply size-5;
+}

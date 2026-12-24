@@ -1,0 +1,67 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [develop, main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      # 手元用の Supabase のポート（54320〜54329）は、OS が通信に自動で割り当てる範囲に入っている。
+      # 準備中の通信がたまたま使うと起動できないので、最初に割り当ての対象から外す
+      - name: Supabase のポートを予約する
+        run: sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      # 本番・dev のデータは使わず、実行環境の中に立てた Supabase でテストする
+      - run: npx supabase start
+      - name: 起動できなかったときに、ポートを使っているものを表示する
+        if: failure()
+        run: sudo ss -ltnp | grep -E ':543[0-9]{2}' || true
+      - name: テスト用の環境変数
+        run: |
+          eval "$(npx supabase status -o env)"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
+            echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$PUBLISHABLE_KEY"
+            echo "SUPABASE_SECRET_KEY=$SECRET_KEY"
+            echo "BANK_ENCRYPTION_KEYS={\"1\":\"$(openssl rand -base64 32)\"}"
+            echo "BANK_ENCRYPTION_ACTIVE_VERSION=1"
+            echo "APP_ENV=development"
+            echo "APP_BASE_URL=http://localhost:3100"
+          } > .env.local
+      - run: npm run test:db
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - run: npm run test:e2e:webkit
+      # E2E で作ったデータを使う
+      - run: npm run test:backup
+      # 画面の目視確認：全画面をスマホと PC の幅で撮り、artifact に上げる（DB を作り直すので最後に動かす）
+      # E2E が落ちても、画面の確認に使えるよう撮る
+      - run: npm run test:screenshots
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: screenshots
+          path: screenshots/
+          retention-days: 14
+          if-no-files-found: ignore
+      # E2E が落ちたときの trace（画面の記録）
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: test-results
+          path: test-results/
+          retention-days: 7
+          if-no-files-found: ignore

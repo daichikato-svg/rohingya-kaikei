@@ -1,0 +1,17 @@
+@reference "../../../globals.css";
+
+.picker {
+  @apply flex flex-col gap-2;
+}
+.legend {
+  @apply mb-2 text-sm font-medium;
+}
+.actions {
+  @apply flex gap-2;
+}
+.list {
+  @apply grid max-h-96 overflow-y-auto rounded-lg border border-border px-3 sm:grid-cols-2;
+}
+.note {
+  @apply ml-2 text-xs text-muted-foreground;
+}

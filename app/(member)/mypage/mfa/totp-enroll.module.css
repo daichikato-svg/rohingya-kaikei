@@ -1,0 +1,12 @@
+@reference "../../../globals.css";
+
+.qr {
+  @apply flex flex-col items-center gap-3 text-center text-xs text-muted-foreground;
+}
+/* QR コードは読み取れるよう、色の設定にかかわらず白地に置く */
+.qr img {
+  @apply rounded-lg border border-border bg-white p-2;
+}
+.qr code {
+  @apply rounded bg-muted px-2 py-1 text-sm break-all text-foreground select-all;
+}

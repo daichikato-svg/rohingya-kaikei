@@ -1,0 +1,30 @@
+@reference "../../../../globals.css";
+
+.members {
+  @apply flex flex-col divide-y divide-border;
+}
+.member {
+  @apply flex flex-col gap-3 py-4 first:pt-0;
+}
+.summary {
+  @apply flex items-start justify-between gap-3;
+}
+.name {
+  @apply font-medium;
+}
+.name small,
+.meta {
+  @apply text-xs leading-relaxed break-words text-muted-foreground;
+}
+.meta a {
+  @apply font-medium text-primary underline;
+}
+.actions {
+  @apply flex flex-wrap items-start gap-2;
+}
+.return {
+  @apply text-sm open:w-full;
+}
+.return summary {
+  @apply flex min-h-10 cursor-pointer items-center px-2 text-muted-foreground;
+}

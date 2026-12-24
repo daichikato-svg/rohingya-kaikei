@@ -1,0 +1,72 @@
+@reference "../../app/globals.css";
+
+.legend {
+  @apply text-foreground;
+}
+/* グラフの軸・凡例・ツールチップ。Recharts が付ける class に、ここで見た目を付ける */
+/* 軸の目盛り。Recharts は文字の色を要素の style に直接付けるので、!important で上書きする */
+.chart :global(.recharts-cartesian-axis-tick-value) {
+  font-size: 11px;
+  fill: var(--muted-foreground) !important;
+}
+.chart :global(.recharts-legend-wrapper) {
+  font-size: 12px;
+}
+/* wrapperClassName は既定のツールチップ（.recharts-default-tooltip）そのものに付く。
+   Recharts はそこに直接 style を付けるので、!important で上書きする */
+.tooltip {
+  border-radius: 8px !important;
+  border-color: var(--border) !important;
+  font-size: 12px;
+}
+.tooltip :global(.recharts-tooltip-item) {
+  color: var(--foreground) !important;
+}
+.srOnly {
+  @apply sr-only;
+}
+.empty {
+  @apply py-8 text-center text-sm text-muted-foreground;
+}
+.pie {
+  @apply flex flex-col items-center gap-4 sm:flex-row;
+}
+.pieChart {
+  @apply w-48 shrink-0;
+}
+.legendTable {
+  @apply w-full text-sm;
+}
+.legendTable td {
+  @apply py-1 tabular-nums;
+}
+.legendTable td:not(:first-child) {
+  @apply pl-2 text-right whitespace-nowrap;
+}
+.legendTable td:last-child {
+  @apply text-muted-foreground;
+}
+.legendTable i {
+  @apply mr-2 inline-block size-2.5 rounded-sm;
+}
+.slice1 {
+  background: var(--chart-1);
+}
+.slice2 {
+  background: var(--chart-2);
+}
+.slice3 {
+  background: var(--chart-3);
+}
+.slice4 {
+  background: var(--chart-4);
+}
+.slice5 {
+  background: var(--chart-5);
+}
+.slice6 {
+  background: var(--chart-6);
+}
+.slice7 {
+  background: var(--chart-7);
+}

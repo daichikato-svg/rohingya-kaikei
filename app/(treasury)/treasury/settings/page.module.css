@@ -1,0 +1,21 @@
+@reference "../../../globals.css";
+
+.categories {
+  @apply flex flex-col divide-y divide-border;
+}
+.categories summary {
+  @apply flex min-h-11 cursor-pointer items-center gap-2;
+}
+.categories summary::after {
+  content: "編集";
+  @apply ml-auto text-xs text-muted-foreground;
+}
+.categories .add {
+  @apply font-medium text-primary;
+}
+.categories .add::after {
+  content: none;
+}
+.form {
+  @apply pt-2 pb-5;
+}

@@ -1,0 +1,11 @@
+@reference "../../app/globals.css";
+
+.page {
+  @apply flex flex-col gap-4;
+}
+.title {
+  @apply h-8 w-40 animate-pulse rounded-lg bg-border;
+}
+.block {
+  @apply h-28 animate-pulse rounded-xl bg-border/70;
+}

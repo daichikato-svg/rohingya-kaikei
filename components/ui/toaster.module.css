@@ -1,0 +1,11 @@
+@reference "../../app/globals.css";
+
+.toast {
+  @apply font-sans text-sm;
+}
+.success {
+  @apply size-5 text-success;
+}
+.error {
+  @apply size-5 text-destructive;
+}

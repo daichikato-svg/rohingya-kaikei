@@ -1,0 +1,215 @@
+@reference "../../app/globals.css";
+
+.stat {
+  @apply flex min-w-0 flex-col gap-1 rounded-xl border border-border bg-card p-4;
+}
+.statLink {
+  @apply transition-colors hover:border-ring;
+}
+.statLabel {
+  @apply text-xs text-muted-foreground;
+}
+.statValue {
+  @apply text-lg font-bold break-all tabular-nums md:text-2xl;
+}
+.statNote {
+  @apply text-xs text-muted-foreground;
+}
+.success {
+  @apply text-success;
+}
+.danger {
+  @apply text-destructive;
+}
+.warning {
+  @apply text-warning;
+}
+
+.details {
+  @apply flex flex-col divide-y divide-border;
+}
+.detail {
+  @apply grid grid-cols-[7.5rem_minmax(0,1fr)] gap-3 py-2.5;
+}
+.detail dt {
+  @apply text-muted-foreground;
+}
+.detail dd {
+  @apply break-words whitespace-pre-wrap tabular-nums;
+}
+
+.empty {
+  @apply flex flex-col items-center gap-2 py-8 text-center text-sm text-muted-foreground;
+}
+.empty svg {
+  @apply size-7 opacity-60;
+}
+
+.alert {
+  @apply flex gap-2.5 rounded-lg p-3 text-sm leading-relaxed;
+}
+.alert svg {
+  @apply mt-0.5 size-4 shrink-0;
+}
+.alert-info {
+  @apply bg-secondary text-secondary-foreground;
+}
+.alert-warning {
+  @apply bg-warning-soft text-warning;
+}
+.alert-danger {
+  @apply bg-danger-soft text-destructive;
+}
+.alertTitle {
+  @apply font-bold;
+}
+
+.list {
+  @apply -mx-4 -my-2 flex flex-col divide-y divide-border md:-mx-5;
+}
+/* カードの中が一覧だけのときは、未読の色や押したときの色をカードの端まで広げる（上下に白い帯が残らないように） */
+.list:first-child {
+  @apply -mt-4 md:-mt-5;
+}
+.list:last-child {
+  @apply -mb-4 md:-mb-5;
+}
+.list:first-child > li:first-child > .item {
+  @apply rounded-t-xl;
+}
+.list:last-child > li:last-child > .item {
+  @apply rounded-b-xl;
+}
+.item {
+  @apply flex min-h-14 items-center justify-between gap-3 px-4 py-3 transition-colors hover:bg-muted md:px-5;
+}
+.unread {
+  @apply bg-secondary/60;
+}
+.itemMain {
+  @apply flex min-w-0 flex-col gap-0.5;
+}
+.itemTitle {
+  @apply line-clamp-2 font-medium break-words;
+}
+.itemMeta {
+  @apply text-xs text-muted-foreground;
+}
+.itemAside {
+  @apply flex shrink-0 flex-col items-end gap-1;
+}
+.amount {
+  @apply font-bold tabular-nums;
+}
+
+/* 表。PCでは横に並べた表、スマホ（.cards）では1行を1枚のカードにする */
+.table {
+  @apply w-full border-collapse text-sm;
+}
+.table tr {
+  @apply border-b border-border last:border-b-0;
+}
+.table th {
+  @apply border-b border-border px-2 py-2 text-left text-xs font-medium whitespace-nowrap text-muted-foreground;
+}
+.table td {
+  @apply px-2 py-2.5 align-middle break-words;
+}
+.numeric {
+  @apply tabular-nums;
+}
+.table th.numeric,
+.table td.numeric {
+  @apply text-right whitespace-nowrap;
+}
+/* 詳しく（スマホで隠した項目を開く）は、スマホのときだけ出す */
+.more {
+  @apply hidden;
+}
+
+@media (width < 48rem) {
+  .cards thead {
+    @apply sr-only;
+  }
+  .cards tr {
+    @apply block py-3;
+  }
+  .cards tbody,
+  .cards td {
+    @apply block;
+  }
+  .cards td {
+    @apply grid grid-cols-[7rem_minmax(0,1fr)] gap-3 px-0 py-1;
+  }
+  .cards td.numeric {
+    @apply text-left whitespace-normal;
+  }
+  .cards td::before {
+    content: attr(data-label);
+    @apply text-xs leading-5 text-muted-foreground;
+  }
+  /* 中身が空のセル（台帳の収入の行の「支出」など）を見出しごと出さない */
+  .cards td:empty {
+    @apply hidden;
+  }
+
+  /* 主な項目だけの1〜2行。1行目：title と金額、2行目：残りの項目（.meta）を小さく。.secondary は出さない */
+  .compact tr {
+    @apply flex flex-wrap items-baseline gap-x-3 gap-y-1;
+  }
+  .compact td {
+    @apply block p-0;
+  }
+  .compact td::before {
+    content: none;
+  }
+  .compact td.title {
+    @apply order-1 flex min-w-0 flex-1 items-baseline justify-between gap-2 font-medium;
+  }
+  .compact td.numeric {
+    @apply order-2 ml-auto font-bold;
+  }
+  /* 1行目と2行目の区切り */
+  .compact tr::after {
+    content: "";
+    @apply order-3 basis-full;
+  }
+  .compact td.meta {
+    @apply order-4 text-xs text-muted-foreground;
+  }
+  .compact td.secondary {
+    @apply hidden;
+  }
+  .compact .more {
+    @apply block shrink-0 text-xs font-normal text-primary;
+  }
+  .compact .more summary {
+    @apply -my-2 cursor-pointer py-2;
+  }
+  /* 「詳しく」を開いた行は、隠した項目を「項目名：値」で出す */
+  .compact tr:has(.more[open]) td.secondary {
+    @apply order-5 grid basis-full grid-cols-[7rem_minmax(0,1fr)] gap-3 text-left whitespace-normal;
+  }
+  .compact tr:has(.more[open]) td.secondary::before {
+    content: attr(data-label);
+    @apply text-xs leading-5 text-muted-foreground;
+  }
+
+  /* スマホでも横に並べたままの小さな表（列の少ない表だけに使う） */
+  .fixed {
+    @apply text-xs;
+  }
+  .fixed th {
+    @apply px-1 whitespace-normal;
+  }
+  .fixed td {
+    @apply px-1 py-2;
+  }
+}
+
+.pager {
+  @apply flex items-center justify-between text-sm text-muted-foreground;
+}
+.pager a {
+  @apply flex min-h-11 items-center font-medium text-primary;
+}

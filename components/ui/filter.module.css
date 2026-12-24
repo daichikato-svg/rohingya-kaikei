@@ -1,0 +1,27 @@
+@reference "../../app/globals.css";
+
+.filter {
+  @apply rounded-xl border border-border bg-card px-4 text-sm;
+}
+.filter summary {
+  @apply flex min-h-11 cursor-pointer items-center justify-between gap-2 font-medium;
+}
+/* display: flex にすると開閉の三角が消え、押せる場所に見えないので、矢印を付ける */
+.filter summary::after {
+  @apply size-2 -translate-y-0.5 rotate-45 border-r-2 border-b-2 border-current text-muted-foreground transition-transform content-[''];
+}
+.filter[open] summary::after {
+  @apply translate-y-0.5 -rotate-135;
+}
+.form {
+  @apply grid items-end gap-3 pb-4 sm:grid-cols-2 lg:grid-cols-3;
+}
+.item {
+  @apply flex flex-col gap-1;
+}
+.item > span {
+  @apply text-xs text-muted-foreground;
+}
+.actions {
+  @apply flex flex-wrap items-center gap-2;
+}
