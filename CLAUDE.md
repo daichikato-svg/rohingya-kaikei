@@ -118,9 +118,10 @@ npm run lint && npm run build    # PR前に必ず通す
 npx vitest run                   # 単体テスト
 npx playwright test              # E2Eテスト
 npx supabase migration new <名前> # マイグレーション作成
-npx supabase db push             # リンク中のプロジェクトへ適用（dev → 確認後 prod）
+npx supabase db push --remote --dry-run # 適用先（Target:）と適用されるファイルを確かめる
+npx supabase db push --remote    # リンク中のプロジェクトへ適用（dev → 確認後 prod）。--remote がないと手元に適用する
 npx supabase test db             # pgTAP（RLS・DB関数のテスト）
-npx supabase gen types typescript --linked > lib/supabase/database.types.ts
+npx supabase gen types typescript --remote > lib/supabase/database.types.ts
 ```
 
 ## 7. 作業の進め方
