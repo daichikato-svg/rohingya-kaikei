@@ -92,7 +92,15 @@ GitHub の Settings → Branches で、`main` と `develop` に「PR を必須�
 
 それぞれのプロジェクトで次を設定します。
 
-1. プロジェクトを作成（リージョンは東京）。DB パスワードは共有の安全な場所に保管。
+1. プロジェクトを作成（リージョンは東京）。DB パスワードは共有の安全な場所に保管。作成画面のほかの項目は次のとおり。
+
+   | 項目 | 設定 | 理由 |
+   | --- | --- | --- |
+   | Enable Data API | オン | アプリが使う |
+   | Grant API access to new tables automatically | **オフ** | 権限はマイグレーションで付ける |
+   | Enable RLS on new tables automatically | **オフ** | RLS はマイグレーションで有効にする |
+   | Connect GitHub | つながない | マイグレーションは下の手順で、手元から適用する |
+
 2. Project Settings → API から URL・publishable key・secret key を控える。
 3. Authentication → Providers → Google を有効にし、Google Cloud で作ったクライアントID・シークレットを入れる。
 4. Authentication → URL Configuration
@@ -116,8 +124,19 @@ GitHub の Settings → Branches で、`main` と `develop` に「PR を必須�
 ```bash
 npx supabase login
 npx supabase link --project-ref <devのproject ref>   # 普段は dev にリンク
-npx supabase db push                                 # dev に適用
-# prod に適用するときだけ prod にリンクし直して db push → 終わったら dev に戻す
+npx supabase db push --remote --dry-run              # 適用先（Target:）が dev であることと、適用されるファイルを確かめる
+npx supabase db push --remote                        # dev に適用
+```
+
+`--remote` を付けないと、手元の Supabase（Docker）に適用しようとする。手元で動いていなければ、`127.0.0.1:54322` に接続できないというエラーになる。
+
+prod には、dev で確認したあとに適用する。終わったら、必ず dev にリンクし直す。
+
+```bash
+npx supabase link --project-ref <prodのproject ref>
+npx supabase db push --remote --dry-run              # Target: が prod であることを確かめる
+npx supabase db push --remote
+npx supabase link --project-ref <devのproject ref>   # dev に戻す
 ```
 
 ### 最初の管理者
@@ -132,17 +151,23 @@ select private.bootstrap_admin('<その人の @keio.jp アドレス>');
 
 ## 5. Google Cloud（dev と prod の2つ）
 
-1. プロジェクトを作成し、「Google Auth Platform（OAuth 同意画面）」を設定。ユーザーの種類は「外部」。スコープは openid・email・profile だけ。
+1. プロジェクトを作成し、「Google Auth Platform（OAuth 同意画面）」を設定。ユーザーの種類は「外部」。スコープは openid・email・profile だけ。ロゴは登録しない。
+   - dev：公開ステータスは「テスト中」のままにし、ログインする人をテストユーザーに追加する
+   - prod：公開ステータスを「本番」にする。「テスト中」のままだと、テストユーザー以外はログインできない
 2. 「OAuth クライアント ID」（ウェブアプリケーション）を作成。
    - 承認済みのリダイレクト URI：`https://<Supabaseのproject ref>.supabase.co/auth/v1/callback`
+   - **クライアント シークレットの全体は、作成したときしか見られない**。その場で次の手順の画面に入れる。なくしたら「Add secret」で新しく作り、Supabase の値を入れ替えてログインできることを確かめてから、古いものを消す
 3. クライアント ID とシークレットを、対応する Supabase プロジェクトの Google プロバイダに入れる。
 4. **最初に keio.jp のアカウントでログインできるか試す**（実装計画フェーズ1）。
+   - シークレットウィンドウは、すべて閉じるまでログインを共有する。別のアカウントで試すときは、開いているシークレットウィンドウをすべて閉じてから開き直す
+   - アプリのログイン画面からは、毎回アカウントの選択画面が出る。Supabase の authorize の URL（`https://<project ref>.supabase.co/auth/v1/authorize?provider=google`）を直接開いて試すときは、末尾に `&prompt=select_account` を付けると選択画面が出る
 
 ## 6. Gmail（メール送信）
 
 1. サークル共有の Gmail で2段階認証を有効にする。
 2. 「アプリ パスワード」を発行し、`GMAIL_APP_PASSWORD` に入れる。
 3. Gmail のパスワードを変えるとアプリパスワードは無効になるので、そのときは発行し直す。
+4. 最初のうちは、慶應の受信箱で迷惑メールに入ることがある。届かないときは迷惑メールのフォルダーを見て、「迷惑メールではない」を押し、送り主を連絡先に追加する。本番の公開のときは、会員にも同じことを案内する。
 
 ## 7. 環境変数
 
@@ -165,13 +190,15 @@ select private.bootstrap_admin('<その人の @keio.jp アドレス>');
 
 ## 8. Vercel
 
-1. GitHub のリポジトリをインポート（フレームワークは Next.js を自動検出）。
+1. GitHub のリポジトリをインポートし、Framework Preset が **Next.js** になっていることを確かめる。`main` にアプリがないまま取り込むと自動で検出されないので、Next.js に直す。
 2. Settings → Environments → Production のブランチが `main` になっていることを確認。
-3. Settings → Environment Variables
+3. 環境変数（7章）は、Settings → Environments で環境を開き、その中で入れる。
    - **Production**：prod の値
    - **Preview**：dev の値（全ブランチ共通。必要なら develop 専用の値も設定できる）
-4. develop ブランチの URL を dev として使い、Supabase（dev）と Google（dev）の許可 URL に登録する。
-5. 関数のリージョンは、リポジトリの `vercel.json` で東京（`hnd1`）にしてある。最初のデプロイのあと、Settings → Functions の Function Regions が Tokyo になっていることを確かめる。既定の米国（`iad1`）のままだと、個人情報が米国を経由し、東京の Supabase との往復も遅くなる（`docs/infrastructure.md`）。
+   - Type（Secret / Config）は、1回に入力した変数すべてにまとめて付く。秘密の値（`SUPABASE_SECRET_KEY`・`BANK_ENCRYPTION_KEYS`・`GMAIL_APP_PASSWORD`）は Secret、それ以外は Config とし、2回に分けて入れる
+4. develop がまだ公開されていなければ、Deployments の「Create Deployment」で `develop` を選んで公開する。
+5. develop ブランチの URL（`https://rohingya-kaikei-git-develop-<Vercel のチーム名>.vercel.app`）を dev として使い、Supabase（dev）と Google（dev）の許可 URL に登録する。
+6. 関数のリージョンは、リポジトリの `vercel.json` で東京（`hnd1`）にしてある。最初のデプロイのあと、Settings → Functions の Function Regions が Tokyo になっていることを確かめる。既定の米国（`iad1`）のままだと、個人情報が米国を経由し、東京の Supabase との往復も遅くなる（`docs/infrastructure.md`）。
 
 ## 9. GitHub Actions のシークレット（フェーズ13）
 
@@ -239,7 +266,7 @@ pg_restore --no-owner --no-privileges -d "<空のDBの接続文字列>" kaikei.d
 rm kaikei.dump
 ```
 
-画像は、DB を戻したあとに戻す。バケットは、先にマイグレーション（`npx supabase db push`）で作っておく。パスを指定せずにすべて戻すと、保存先から外した古い画像（#100）も Storage に戻る（アプリでは「控えに保管中」のまま）。容量が足りなければ、外していない画像だけを指定して戻す。同じパスの画像は上書きするので、途中で止まってもやり直せる。復号できない（鍵が違う・書き換えられている）画像があれば、その画像は戻さずに止まる。B2 のキーは、読み取りの権限があるもの（`readFiles`）を使う。
+画像は、DB を戻したあとに戻す。バケットは、先にマイグレーションで作っておく（戻す先のプロジェクトにリンクし、4章と同じく `npx supabase db push --remote --dry-run` で適用先を確かめてから `npx supabase db push --remote`。終わったら dev にリンクし直す）。パスを指定せずにすべて戻すと、保存先から外した古い画像（#100）も Storage に戻る（アプリでは「控えに保管中」のまま）。容量が足りなければ、外していない画像だけを指定して戻す。同じパスの画像は上書きするので、途中で止まってもやり直せる。復号できない（鍵が違う・書き換えられている）画像があれば、その画像は戻さずに止まる。B2 のキーは、読み取りの権限があるもの（`readFiles`）を使う。
 
 ```bash
 # 戻す先の Supabase と、B2 の値を指定する。パスを指定しなければすべて戻す
